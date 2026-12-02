@@ -9,7 +9,7 @@ Matrix4 covariance(const Vector4& a,const Vector4& b,double pa,double pb,double 
 int main(){
     const Array4 p{{{0,0},{.04,0},{0,.04},{.04,.04}}};
     std::array<MusicBin,3> bins{};double worst=0;
-    for(std::size_t i=0;i<3;++i){const double hz=1800+500*i;const auto a=steering(p,-.7,.15,hz),b=steering(p,1.1,.15,hz);const auto r=covariance(a,b,1,.7,.01);const auto e=eigenHermitian(r);
+    for(std::size_t i=0;i<3;++i){const double hz=1800.+500.*static_cast<double>(i);const auto a=steering(p,-.7,.15,hz),b=steering(p,1.1,.15,hz);const auto r=covariance(a,b,1,.7,.01);const auto e=eigenHermitian(r);
         check(e.valid&&sourceCount(e)==2,"two source count");
         for(std::size_t k=0;k<4;++k)for(std::size_t j=0;j<4;++j){Complex s{};for(std::size_t m=0;m<4;++m)s+=r[j][m]*e.vectors[m][k];worst=std::max(worst,std::abs(s-e.values[k]*e.vectors[j][k]));}
         bins[i]={e,hz,2};const auto w=mvdr(covariance(a,b,0,1,.01),a);

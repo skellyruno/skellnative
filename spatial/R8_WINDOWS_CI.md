@@ -1,0 +1,2 @@
+# Windows CI portability repair
+R8.1 Linux CI succeeded; Windows job 143698296248 in run 46947084311 failed with C4244 implicit size_t-to-double conversions in adaptive_tests and moving_tests, and C4459 global test variable shadowing in robust_tests and r7_tests. Use explicit double casts and a distinct test-array name. No DSP algorithm changes or warning suppressions. New CI result must be checked before claiming Windows success.
