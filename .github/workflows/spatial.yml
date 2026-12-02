@@ -3,7 +3,7 @@ on:
   pull_request:
     paths:
       - 'spatial/**'
-      - 'native/include/SkellNative/Spatial.h'
+      - 'native/include/SkellNative/Spatial*.h'
       - '.github/workflows/spatial.yml'
   workflow_dispatch:
 concurrency:
