@@ -1,0 +1,11 @@
+# R7 target-aware covariance
+
+Additive experimental engine; existing R4-R6 preserved. Slower covariance adaptation weighted by energy orthogonal to target steering, with a faster path for sustained spectral concentration. Recurrent steering, sample-rate-scaled solve cadence and weight smoothing. Still requires calibrated four-channel planar geometry and a known target direction; broadband mode remains optional, not blind high-frequency separation.
+
+Local GCC Release 7/7 CTest and separate R7 ASan/UBSan passed. Synthetic coherent/independent/high-band gains vs fixed steering: +1.79166/+21.5777/+3.14418 dB; moving RMSE 0.000328399. Independent tone is slightly below R6 +21.6057 dB.
+
+Private recorded vocal development mixture: R6 broadband 3.088 dB -> R7 broadband 5.22856 dB full-band SI-SDR; spatial band 5.74398 ->10.31265 dB. R4 supervised 5.573 dB used target-absent interval and different noise realization; not exact A/B. Settings tuned on development mixture. Held-out three additional recordings (narration and vocal material), eight-second excerpts, four simulated 4cm square array scenes, both voices active from start, target azimuth zero, interferer angles pi/2, -1.1, 2.2, .6 radians; reflection amplitudes .2,.3,.35,.15 with second reflection half amplitude; noise RMS .005,.008,.012,.003, interference amplitude scales 1,1,1.4,.7. Source RMS .08; sample rate 48000. Scored from 3 s to 1024 samples before end, corrected for 256-sample latency. Full-band R6/R7: 1.1688/1.3949; -.0496/.1371; -3.5319/-3.1006; 3.9381/4.0520 dB. 300–2800 Hz scores 8.3225/8.9423; -.2900/-.0266; -6.5011/-5.2448; 4.8437/5.1624. Held-out recordings not tuned on, but simulated array, not hardware validation.
+
+Four engines, 60 seconds of audio per rate, 128-sample blocks, deterministic noise, same local Linux host. R6/R7 mean microseconds: 48k 48.4466/48.4521, 96k 43.1099/40.1963, 192k 40.6722/39.7854. Misses 2/0, 10/0, 46/14 respectively over 22500,45000,90000 blocks per rate. Wall-clock timing includes scheduling delays; still fails zero-overrun goal. Earlier 30-second candidate had more misses; performance variability persists.
+
+No private audio or product state changes. Windows and hardware microphone validation outstanding. Do not merge or claim production readiness.
