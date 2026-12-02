@@ -19,9 +19,9 @@ public:
     using Correction=std::array<Complex,MaxBins>;
     void prepare(std::size_t count) noexcept {
         count_=std::min(count,MaxBins);
-        constexpr double pi=3.1415926535897932384626433832795;
+        constexpr double basisPi=3.1415926535897932384626433832795;
         for(std::size_t k=0;k<count_;++k)for(std::size_t i=1;i<H;++i){
-            const double angle=2*pi*static_cast<double>((k+1)*i)/static_cast<double>(N);
+            const double angle=2*basisPi*static_cast<double>((k+1)*i)/static_cast<double>(N);
             cosine_[k][i-1]=std::cos(angle);sine_[k][i-1]=std::sin(angle);
         }
     }
