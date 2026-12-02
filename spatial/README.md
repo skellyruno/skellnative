@@ -20,8 +20,18 @@ This module implements independent mathematical primitives; no upstream source o
 1. Sound Match: offline pair alignment and stereo diagnostics; reject ambiguous lags.
 2. Spacer: per-band spatial covariance and conflict estimation, then validate stereo masking without changing existing parameters.
 3. Afar: calibrated physical geometry, high-quality fractional delay and acoustic rendering.
-4. Separator: multichannel spatial covariance, GCC-PHAT/MUSIC and beamforming; evaluate real multichannel recordings.
+4. Separator: multichannel spatial covariance, multichannel GCC-PHAT/MUSIC and adaptive beamforming; evaluate real multichannel recordings.
 5. Motion and Studio: worker-thread spatial analysis with explicit channel geometry.
-No product integration, source separation, frequency-selective covariance, MUSIC eigensolver, GCC-PHAT or UI is shipped in this first module. Do not claim ordinary stereo has recoverable true 3D direction.
+No product integration, complete source separation, MUSIC eigensolver or UI is shipped. Do not claim ordinary stereo has recoverable true 3D direction.
 
 Tests currently use deterministic synthetic signals and geometry. Real microphone recordings, fractional lag accuracy under noise/reverb, CPU deadline measurements, Windows and host validation remain necessary.
+
+
+## R2 spectral DSP
+Header: native/include/SkellNative/SpatialSpectral.h.
+- GCC-PHAT: FFT-based, zero-padded normalized cross spectrum, signed fractional peak, rejection heuristics. Worker thread only; default 2048 FFT, input 1024 samples maximum, search radius 64 samples.
+- StereoBands: Hann-windowed averaged spectral powers and cross spectrum, band coherence, phase and balance. Requires at least two windows, ideally independent; reset after 4096. Phase is L relative to R. Band-integrated coherence can decrease with phase variation across bins. No callback use.
+- CubicDelay: four-tap Lagrange interpolation, 1–64 samples, fixed storage; no automatic smoothing. Adds one-sample minimum latency. Preserve legacy linear class.
+- Beamformer4: fixed-steering, causal delay-and-sum, 4-channel input. Set up off-thread while stopped; no adaptive suppression or click-free steering. Aligns at latest arrival plus one sample.
+- R2 synthetic tests: GCC-PHAT 5 signed noisy integer lags within 0.15 samples, silence and independent-noise rejection; spectral anti-phase and reset; cubic vs linear sine error power ratio 0.0208438 (3.5 samples, 0.9 rad/sample); four-mic integer delay alignment. GCC 126.554 us/1024 samples averaged over 200 calls on Linux AMD EPYC 9V74, GCC Release; not a real-time deadline guarantee.
+- Local GCC 14.2 Release and ASan/UBSan CTest 2/2 passed; Windows CI and real audio still unverified. No upstream source copied (both research repos lack declared licenses).
