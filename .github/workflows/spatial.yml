@@ -1,0 +1,25 @@
+name: Spatial DSP
+on:
+  pull_request:
+    paths:
+      - 'spatial/**'
+      - 'native/include/SkellNative/**'
+      - '.github/workflows/spatial.yml'
+  workflow_dispatch:
+concurrency:
+  group: spatial-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S spatial -B build/spatial -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build build/spatial --config Release
+      - run: ctest --test-dir build/spatial -C Release --output-on-failure
+      - name: Paired high-rate benchmark (diagnostic, not release acceptance)
+        if: runner.os == 'Linux'
+        run: ./build/spatial/spatial_r9_bench 60

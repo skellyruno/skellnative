@@ -1,0 +1,11 @@
+# Fractional-lag refinement and R9 portability
+
+R9 Windows CI failed because the local pi constant shadowed the shared namespace pi. Renamed to basisPi; GCC strict -Wshadow -Wconversion -Werror kernel regression passed unchanged. The CI now also runs the paired R8/R9 benchmark on Linux and triggers on every shared native header.
+
+RefineLag is an independent worker-side diagnostic. Fixed overlap, mild preemphasis, normalized waveform correlation, distinct-local-maximum ambiguity rejection and cubic sub-sample refinement. Radius 2..64, n <=4096; positive polarity, no audio mutation and no identity claim. More computation than FFT PHAT; do not call in realtime callback. Original API unchanged.
+
+Local strict GCC and ASan/UBSan regression passed: seven signed fractional delays from -61.2 to +61.7 samples, maximum error 0.00226219 samples in analytic multitone test with small noise. Periodic, unrelated, silent, nonfinite and invalid arguments rejected.
+
+Private known-delay experiment: 5 recorded speech/vocal sources, resampled 48 kHz mono; 24 highest-energy nonoverlapping 2048-sample windows per recording. Normalize RMS .1, synthesize signed fractional delays -21.35, +7.63, +32.15 via Fourier phase shift, scale candidate .7, add Gaussian noise .003 RMS, with or without zero-phase second-order 120–5200 Hz bandpass. Evaluate central 1024 samples; 720 positive cases. Baseline is a NumPy reproduction of existing gccPhat formula and thresholds, not execution of the native baseline binary. New estimator executed compiled C++. Gain/noise: baseline accepted 237/360, 138 within .5 samples, accepted MAE 5.869; refined accepted 338/360, 337 within .5, MAE .1773. EQ/noise: baseline 134/360 accepted, 17 within .5, MAE 12.371; refined 353/360, 347 within .5, MAE .2024. Negative cases: 100 unrelated white-noise pairs and 20 ambiguous periodic pairs; baseline accepted 20, new method accepted zero. Constructed known-delay tests, not unknown real microphone recordings, not independent production quality validation. Private audio not committed.
+
+Full R9 Linux CI previously passed; latest Windows and new integrated suite pending. Vocal isolation/192k deadline acceptance remain outstanding.
