@@ -27,7 +27,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           repository: skellyruno/skellLang
-          ref: 183c98fa984b70db9fe5939ce258541196854d28
+          ref: 05508804fd4c93561df307aef2073a601ac2125c
           path: references/lang
           persist-credentials: false
       - uses: actions/checkout@v5

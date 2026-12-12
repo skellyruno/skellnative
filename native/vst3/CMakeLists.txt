@@ -111,25 +111,26 @@ if(SKELLNATIVE_SKELLLANG_SOURCE)
 endif()
 FetchContent_Declare(skelllang_compiler
   GIT_REPOSITORY https://github.com/skellyruno/skellLang.git
-  GIT_TAG 183c98fa984b70db9fe5939ce258541196854d28
+  GIT_TAG 05508804fd4c93561df307aef2073a601ac2125c
   SOURCE_SUBDIR compiler-only)
 FetchContent_MakeAvailable(skelllang_compiler)
 set(gain_controls "${CMAKE_CURRENT_BINARY_DIR}/GainControls.inc")
 add_custom_command(OUTPUT "${gain_controls}"
-  COMMAND "${Python3_EXECUTABLE}" -B -m skelllang.native_controls
-    "${CMAKE_CURRENT_SOURCE_DIR}/Source/Gain.skell" "${gain_controls}"
+  COMMAND "${CMAKE_COMMAND}" -E rm -f "${gain_controls}"
+  COMMAND "${Python3_EXECUTABLE}" -B -m skelllang.talk
+    "${CMAKE_CURRENT_SOURCE_DIR}/Source/Gain.talk.skell" "${gain_controls}" --against "${CMAKE_CURRENT_SOURCE_DIR}/Source/Gain.skell"
   WORKING_DIRECTORY "${skelllang_compiler_SOURCE_DIR}"
-  DEPENDS Source/Gain.skell "${skelllang_compiler_SOURCE_DIR}/skelllang/native_controls.py"
+  DEPENDS Source/Gain.skell Source/Gain.talk.skell "${skelllang_compiler_SOURCE_DIR}/skelllang/talk.py" "${skelllang_compiler_SOURCE_DIR}/skelllang/native_controls.py"
   VERBATIM)
 add_custom_target(SkellNativeGainControls DEPENDS "${gain_controls}")
 # The legacy compiler refuses overwrites. Remove ONLY our generated build output.
 set(spacer_controls "${CMAKE_CURRENT_BINARY_DIR}/SpacerControls.inc")
 add_custom_command(OUTPUT "${spacer_controls}"
   COMMAND "${CMAKE_COMMAND}" -E rm -f "${spacer_controls}"
-  COMMAND "${Python3_EXECUTABLE}" -B -m skelllang.legacy_controls
-    "${CMAKE_CURRENT_SOURCE_DIR}/Spacer/Spacer.skell" "${spacer_controls}"
+  COMMAND "${Python3_EXECUTABLE}" -B -m skelllang.talk
+    "${CMAKE_CURRENT_SOURCE_DIR}/Spacer/Spacer.talk.skell" "${spacer_controls}" --against "${CMAKE_CURRENT_SOURCE_DIR}/Spacer/Spacer.skell"
   WORKING_DIRECTORY "${skelllang_compiler_SOURCE_DIR}"
-  DEPENDS Spacer/Spacer.skell
+  DEPENDS Spacer/Spacer.skell Spacer/Spacer.talk.skell "${skelllang_compiler_SOURCE_DIR}/skelllang/talk.py"
     "${skelllang_compiler_SOURCE_DIR}/skelllang/legacy_controls.py"
     "${skelllang_compiler_SOURCE_DIR}/skelllang/native_controls.py"
   VERBATIM)
@@ -204,10 +205,11 @@ if(SKELLNATIVE_BUILD_MINI)
   FetchContent_MakeAvailable(skellmini_reference)
   set(mini_controls "${CMAKE_CURRENT_BINARY_DIR}/MiniControls.inc")
   add_custom_command(OUTPUT "${mini_controls}"
-    COMMAND "${Python3_EXECUTABLE}" -B -m skelllang.native_controls
-      "${CMAKE_CURRENT_SOURCE_DIR}/Mini/Mini.skell" "${mini_controls}"
+    COMMAND "${CMAKE_COMMAND}" -E rm -f "${mini_controls}"
+    COMMAND "${Python3_EXECUTABLE}" -B -m skelllang.talk
+      "${CMAKE_CURRENT_SOURCE_DIR}/Mini/Mini.talk.skell" "${mini_controls}" --against "${CMAKE_CURRENT_SOURCE_DIR}/Mini/Mini.skell"
     WORKING_DIRECTORY "${skelllang_compiler_SOURCE_DIR}"
-    DEPENDS Mini/Mini.skell "${skelllang_compiler_SOURCE_DIR}/skelllang/native_controls.py"
+    DEPENDS Mini/Mini.skell Mini/Mini.talk.skell "${skelllang_compiler_SOURCE_DIR}/skelllang/talk.py" "${skelllang_compiler_SOURCE_DIR}/skelllang/native_controls.py"
     VERBATIM)
   # Keep official validation as a CTest gate. The SDK logs ERROR for deliberately
   # rejected unsupported rates even when its test passes; MSBuild interprets that

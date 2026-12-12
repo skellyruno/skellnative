@@ -80,19 +80,22 @@ if(SKELLNATIVE_BUILD_TESTS AND (SKELLNATIVE_SNAP_SOURCE OR SKELLNATIVE_SMILE_SOU
     set(spacer_controls "${CMAKE_CURRENT_BINARY_DIR}/SpacerControls.inc")
     add_custom_command(OUTPUT "${spacer_controls}"
       COMMAND "${CMAKE_COMMAND}" -E rm -f "${spacer_controls}"
-      COMMAND "${Python3_EXECUTABLE}" -B -m skelllang.legacy_controls
-        "${CMAKE_CURRENT_SOURCE_DIR}/vst3/Spacer/Spacer.skell" "${spacer_controls}"
+      COMMAND "${Python3_EXECUTABLE}" -B -m skelllang.talk
+        "${CMAKE_CURRENT_SOURCE_DIR}/vst3/Spacer/Spacer.talk.skell" "${spacer_controls}" --against "${CMAKE_CURRENT_SOURCE_DIR}/vst3/Spacer/Spacer.skell"
       WORKING_DIRECTORY "${SKELLNATIVE_CATALOG_LANG_SOURCE}"
-      DEPENDS vst3/Spacer/Spacer.skell
+      DEPENDS vst3/Spacer/Spacer.skell vst3/Spacer/Spacer.talk.skell
+        "${SKELLNATIVE_CATALOG_LANG_SOURCE}/skelllang/talk.py"
         "${SKELLNATIVE_CATALOG_LANG_SOURCE}/skelllang/legacy_controls.py"
         "${SKELLNATIVE_CATALOG_LANG_SOURCE}/skelllang/native_controls.py" VERBATIM)
     add_executable(SkellCatalogSpacerContracts vst3/tests/LegacySpacerControls.cpp "${spacer_controls}")
     target_include_directories(SkellCatalogSpacerContracts PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
     target_compile_features(SkellCatalogSpacerContracts PRIVATE cxx_std_17)
     add_test(NAME SkellCatalogSpacerContracts COMMAND SkellCatalogSpacerContracts)
-    add_test(NAME SkellCatalogSmileDeclaration COMMAND "${Python3_EXECUTABLE}" -B -m skelllang.native_controls
-      "${CMAKE_CURRENT_SOURCE_DIR}/vst3/migration/Smile.skell" --check)
+    add_test(NAME SkellCatalogSmileDeclaration COMMAND "${Python3_EXECUTABLE}" -B -m skelllang.talk
+      "${CMAKE_CURRENT_SOURCE_DIR}/vst3/migration/Smile.talk.skell" --check --against "${CMAKE_CURRENT_SOURCE_DIR}/vst3/migration/Smile.skell")
     set_tests_properties(SkellCatalogSmileDeclaration PROPERTIES WORKING_DIRECTORY "${SKELLNATIVE_CATALOG_LANG_SOURCE}")
+    add_test(NAME SkellCatalogTalkParity COMMAND "${Python3_EXECUTABLE}" -B
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_talk_parity.py" "${SKELLNATIVE_CATALOG_LANG_SOURCE}" "${CMAKE_CURRENT_SOURCE_DIR}/vst3")
   endif()
   if(SKELLNATIVE_SNAP_SOURCE)
     foreach(variant baseline audition)
