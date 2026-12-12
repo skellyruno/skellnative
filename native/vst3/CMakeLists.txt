@@ -103,6 +103,29 @@ endif()
 # metadata* after compilation, not a hand-maintained second class registry.
 # Verify IDs and other semantics before writing to avoid hiding bad manifests.
 find_package(Python3 3.10 REQUIRED COMPONENTS Interpreter)
+# Gain and Mini share the same pinned compiler and offline override.
+include(FetchContent)
+set(SKELLNATIVE_SKELLLANG_SOURCE "" CACHE PATH "Local SkellLang compiler checkout override")
+if(SKELLNATIVE_SKELLLANG_SOURCE)
+  set(FETCHCONTENT_SOURCE_DIR_SKELLLANG_COMPILER "${SKELLNATIVE_SKELLLANG_SOURCE}")
+endif()
+FetchContent_Declare(skelllang_compiler
+  GIT_REPOSITORY https://github.com/skellyruno/skellLang.git
+  GIT_TAG 93871860d9d2b5b70ecfa6a9f5ddcd444e463431
+  SOURCE_SUBDIR compiler-only)
+FetchContent_MakeAvailable(skelllang_compiler)
+set(gain_controls "${CMAKE_CURRENT_BINARY_DIR}/GainControls.inc")
+add_custom_command(OUTPUT "${gain_controls}"
+  COMMAND "${Python3_EXECUTABLE}" -B -m skelllang.native_controls
+    "${CMAKE_CURRENT_SOURCE_DIR}/Source/Gain.skell" "${gain_controls}"
+  WORKING_DIRECTORY "${skelllang_compiler_SOURCE_DIR}"
+  DEPENDS Source/Gain.skell "${skelllang_compiler_SOURCE_DIR}/skelllang/native_controls.py"
+  VERBATIM)
+add_custom_target(SkellNativeGainControls DEPENDS "${gain_controls}")
+foreach(target SkellNativeGain SkellNativeVst3AdapterBench)
+  add_dependencies(${target} SkellNativeGainControls)
+  target_include_directories(${target} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+endforeach()
 add_custom_command(TARGET SkellNativeGain POST_BUILD
   COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_LIST_DIR}/../../tools/normalize_moduleinfo.py" "${CMAKE_BINARY_DIR}"
   COMMENT "Ensure Steinberg moduleinfo.json is strict validated JSON"
@@ -163,15 +186,7 @@ if(SKELLNATIVE_BUILD_MINI)
     GIT_REPOSITORY https://github.com/skellyruno/skelltune-mini.git
     GIT_TAG 6a1c0267967cab696f8d3b3371e9c40a4ed75a78
     SOURCE_SUBDIR native-headers-only)
-  set(SKELLNATIVE_SKELLLANG_SOURCE "" CACHE PATH "Local SkellLang compiler checkout override")
-  if(SKELLNATIVE_SKELLLANG_SOURCE)
-    set(FETCHCONTENT_SOURCE_DIR_SKELLLANG_COMPILER "${SKELLNATIVE_SKELLLANG_SOURCE}")
-  endif()
-  FetchContent_Declare(skelllang_compiler
-    GIT_REPOSITORY https://github.com/skellyruno/skellLang.git
-    GIT_TAG 93871860d9d2b5b70ecfa6a9f5ddcd444e463431
-    SOURCE_SUBDIR compiler-only)
-  FetchContent_MakeAvailable(skellmini_reference skelllang_compiler)
+  FetchContent_MakeAvailable(skellmini_reference)
   set(mini_controls "${CMAKE_CURRENT_BINARY_DIR}/MiniControls.inc")
   add_custom_command(OUTPUT "${mini_controls}"
     COMMAND "${Python3_EXECUTABLE}" -B -m skelllang.native_controls
