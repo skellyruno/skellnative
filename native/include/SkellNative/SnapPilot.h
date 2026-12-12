@@ -72,6 +72,12 @@ public:
         if (frames > 0) core_.process(io, channels, frames);
         return true;
     }
+    bool reset(const Controls& c) noexcept {
+        if (!ready_ || !valid(c)) return false;
+        core_.setParams(parameters(c));
+        core_.reset();
+        return true;
+    }
     int reportedLatency() const noexcept { return ready_ ? core_.latencySamples() : 0; }
     int actualDelay() const noexcept { return ready_ ? core_.actualDelaySamples() : 0; }
     snap::Telemetry telemetry() const { return core_.telemetry(); }

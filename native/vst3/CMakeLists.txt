@@ -111,7 +111,7 @@ if(SKELLNATIVE_SKELLLANG_SOURCE)
 endif()
 FetchContent_Declare(skelllang_compiler
   GIT_REPOSITORY https://github.com/skellyruno/skellLang.git
-  GIT_TAG 05508804fd4c93561df307aef2073a601ac2125c
+  GIT_TAG f7e1db73adf3cf01cb1102c9b06be1e50bb9252e
   SOURCE_SUBDIR compiler-only)
 FetchContent_MakeAvailable(skelllang_compiler)
 set(gain_controls "${CMAKE_CURRENT_BINARY_DIR}/GainControls.inc")
@@ -252,3 +252,50 @@ target_compile_features(SkellNativeLegacySpacerControls PRIVATE cxx_std_17)
 add_test(NAME SkellNativeLegacySpacerControls COMMAND SkellNativeLegacySpacerControls)
 # The existing CI target also builds the new parity executable before CTest.
 add_dependencies(SkellNativeControlTests SkellNativeLegacySpacerControls)
+
+# Headless DEV pilot. This never replaces the released Snap class identity.
+option(SKELLNATIVE_BUILD_SNAP "Build experimental headless Snap native VST3" OFF)
+set(SKELLNATIVE_SNAP_SOURCE "" CACHE PATH "Local pinned Snap archive checkout")
+if(SKELLNATIVE_BUILD_SNAP)
+  if(NOT SKELLNATIVE_SNAP_SOURCE)
+    FetchContent_Declare(skellsnap_reference
+      GIT_REPOSITORY https://github.com/skellyruno/skell-snap.git
+      GIT_TAG 8a4876259ebf30dd100204be1cf9beae2c3b5f03
+      SOURCE_SUBDIR archive-only)
+    FetchContent_MakeAvailable(skellsnap_reference)
+    set(SKELLNATIVE_SNAP_SOURCE "${skellsnap_reference_SOURCE_DIR}")
+  endif()
+  set(snap_core "${CMAKE_CURRENT_BINARY_DIR}/SnapCore.h")
+  set(snap_controls "${CMAKE_CURRENT_BINARY_DIR}/SnapControls.inc")
+  add_custom_command(OUTPUT "${snap_core}"
+    COMMAND "${CMAKE_COMMAND}" -E rm -f "${snap_core}"
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../../tools/recover_snap_core.py"
+      "${SKELLNATIVE_SNAP_SOURCE}" "${snap_core}" --variant baseline
+    DEPENDS ../../tools/recover_snap_core.py VERBATIM)
+  add_custom_command(OUTPUT "${snap_controls}"
+    COMMAND "${CMAKE_COMMAND}" -E rm -f "${snap_controls}"
+    COMMAND "${Python3_EXECUTABLE}" -B -m skelllang.talk
+      "${CMAKE_CURRENT_SOURCE_DIR}/Snap/Snap.talk.skell" "${snap_controls}"
+    WORKING_DIRECTORY "${skelllang_compiler_SOURCE_DIR}"
+    DEPENDS Snap/Snap.talk.skell "${skelllang_compiler_SOURCE_DIR}/skelllang/talk.py"
+      "${skelllang_compiler_SOURCE_DIR}/skelllang/native_controls.py" VERBATIM)
+  add_custom_target(SkellSnapGenerated DEPENDS "${snap_core}" "${snap_controls}")
+  set(saved_run_validator "${SMTG_RUN_VST_VALIDATOR}")
+  set(SMTG_RUN_VST_VALIDATOR OFF)
+  smtg_add_vst3plugin(SkellSnapNative PACKAGE_NAME "Skell Snap Native DEV" Snap/Snap.cpp)
+  set(SMTG_RUN_VST_VALIDATOR "${saved_run_validator}")
+  add_dependencies(SkellSnapNative SkellSnapGenerated validator)
+  target_include_directories(SkellSnapNative PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+  target_link_libraries(SkellSnapNative PRIVATE sdk SkellNativeDSP)
+  target_compile_features(SkellSnapNative PRIVATE cxx_std_17)
+  add_custom_command(TARGET SkellSnapNative POST_BUILD
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_LIST_DIR}/../../tools/normalize_moduleinfo.py"
+      "${CMAKE_BINARY_DIR}/VST3/$<CONFIG>" --product "Skell Snap Native DEV" VERBATIM)
+  add_executable(SkellSnapNativeContracts ../tests/SnapControlTests.cpp)
+  add_dependencies(SkellSnapNativeContracts SkellSnapGenerated)
+  target_include_directories(SkellSnapNativeContracts PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+  target_link_libraries(SkellSnapNativeContracts PRIVATE SkellNativeDSP)
+  add_test(NAME SkellSnapNativeContracts COMMAND SkellSnapNativeContracts)
+  add_test(NAME SkellSnapOfficialValidator COMMAND $<TARGET_FILE:validator>
+    "${CMAKE_BINARY_DIR}/VST3/$<CONFIG>/Skell Snap Native DEV.vst3")
+endif()

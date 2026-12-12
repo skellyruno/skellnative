@@ -167,10 +167,10 @@ jobs:
           python-version: '3.13'
       - name: Configure Gain and Spacer (no private Mini dependency)
         shell: pwsh
-        run: cmake -S native/vst3 -B native/vst3/build-public -A x64 -DSKELLNATIVE_BUILD_MINI=OFF -DSKELLNATIVE_BUILD_SPACER=ON
+        run: cmake -S native/vst3 -B native/vst3/build-public -A x64 -DSKELLNATIVE_BUILD_MINI=OFF -DSKELLNATIVE_BUILD_SPACER=ON -DSKELLNATIVE_BUILD_SNAP=ON
       - name: Compile actual public native VST3s and regression executables
         shell: pwsh
-        run: cmake --build native/vst3/build-public --target SkellNativeGain SkellSpacerNative SkellNativeControlTests SkellNativeVst3AdapterBench SpacerVst3Parity validator --config Release --parallel 2
+        run: cmake --build native/vst3/build-public --target SkellNativeGain SkellSpacerNative SkellNativeControlTests SkellNativeVst3AdapterBench SpacerVst3Parity SkellSnapNative SkellSnapNativeContracts validator --config Release --parallel 2
       - name: Run public control parity and adapter matrix
         shell: pwsh
         run: |

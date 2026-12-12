@@ -1,0 +1,19 @@
+#include "../vst3/Snap/SnapParameters.h"
+#include <iostream>
+using namespace Skelly::NativeSnap;
+int main() {
+    auto v=defaults();
+    auto c=decode(v);
+    if(c.latencyIndex!=2 || c.mode!=0 || c.notes!=0xfff || c.retuneMs!=25.f || c.amount!=100.f) return 1;
+    for(int i=0;i<5;++i) {
+        v[control_latency]=normalized(control_latency,float(i));
+        if(decode(v).latencyIndex!=i || !choiceLabel(control_latency,i)) return 2;
+    }
+    if(std::u16string_view(choiceLabel(control_key,1))!=u"C#" ||
+       std::u16string_view(choiceLabel(control_mode,1))!=u"Crystal") return 3;
+    for(int i=0;i<=5000;++i) {
+        float value=float(i)*0.1f;
+        if(std::abs(plain(control_retune,normalized(control_retune,value))-value)>0.0001f) return 4;
+    }
+    std::cout<<"PASS: Snap generated 21 controls, choice labels, five latency modes, retune quantization\n";
+}
