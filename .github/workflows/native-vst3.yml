@@ -154,3 +154,40 @@ jobs:
             native/vst3/build/VST3/Release/Skell Spacer Native DEV.vst3/**/*
           if-no-files-found: error
           retention-days: 14
+
+  public-vst3:
+    # Independent public-target evidence. The full Mini-inclusive job above
+    # remains mandatory for complete catalog acceptance; do not hide its failure.
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Configure Gain and Spacer (no private Mini dependency)
+        shell: pwsh
+        run: cmake -S native/vst3 -B native/vst3/build-public -A x64 -DSKELLNATIVE_BUILD_MINI=OFF -DSKELLNATIVE_BUILD_SPACER=ON
+      - name: Compile actual public native VST3s and regression executables
+        shell: pwsh
+        run: cmake --build native/vst3/build-public --target SkellNativeGain SkellSpacerNative SkellNativeControlTests SkellNativeVst3AdapterBench SpacerVst3Parity validator --config Release --parallel 2
+      - name: Run public control parity and adapter matrix
+        shell: pwsh
+        run: |
+          ctest --test-dir native/vst3/build-public -C Release --output-on-failure --no-tests=error
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $exe = Get-ChildItem native/vst3/build-public -Recurse -File -Filter SkellNativeVst3AdapterBench.exe | Select-Object -First 1
+          if (-not $exe) { throw "Missing adapter benchmark" }
+          & $exe.FullName | Set-Content public-adapter-profile.csv -Encoding utf8
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if (@(Get-Content public-adapter-profile.csv | Where-Object { $_ -match '^\d{5},' }).Count -ne 72) { throw "Incomplete Gain adapter matrix" }
+      - name: Official validator for public VST3s
+        shell: pwsh
+        run: |
+          $validator = Get-ChildItem native/vst3/build-public -Recurse -File -Filter validator.exe | Select-Object -First 1
+          if (-not $validator) { throw "Missing validator" }
+          foreach ($name in @('SkellNativeGain.vst3','Skell Spacer Native DEV.vst3')) {
+            $bundle = Join-Path (Resolve-Path native/vst3/build-public).Path "VST3/Release/$name"
+            & $validator.FullName $bundle
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }

@@ -1,6 +1,7 @@
 """Extract original portable Smile routines from a verified pinned checkout."""
 import argparse
 import hashlib
+import subprocess
 from pathlib import Path
 
 # The pinned git blob SHA checks the bytes, not the checkout line-ending policy.
@@ -12,12 +13,15 @@ def main():
     p.add_argument("checkout", type=Path)
     p.add_argument("output", type=Path)
     a = p.parse_args()
-    raw = (a.checkout / "Source/PluginProcessor.h").read_bytes().replace(b"\r\n", b"\n")
+    raw = subprocess.check_output(["git", "show", "aac30bb854c705dec8ef1d7adbc97fe868e760ff:Source/PluginProcessor.h"], cwd=a.checkout)
     if git_blob(raw) != "2112a287e6d1572c851c09b4ba069f2480f23210":
         raise ValueError("Smile processor header differs from pinned reference")
     src = raw.decode("utf-8")
     band = src[src.index("class ResonantBandPass"):src.index("class EndlessSmileInspiredAudioProcessor")].strip()
-    processor = (a.checkout / "Source/PluginProcessor.cpp").read_text(encoding="utf-8")
+    processor_raw = subprocess.check_output(["git", "show", "aac30bb854c705dec8ef1d7adbc97fe868e760ff:Source/PluginProcessor.cpp"], cwd=a.checkout)
+    if git_blob(processor_raw) != "890c7d4fd3cbde3e529bf0260bff98e8e6413ea2":
+        raise ValueError("Smile processor source differs from pinned reference")
+    processor = processor_raw.decode("utf-8").replace("\r\n", "\n")
     start = processor.index("inline float softCeiling")
     end = processor.index("\n    }", start)+len("\n    }")
     ceiling = processor[start:end]

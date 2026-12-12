@@ -68,3 +68,61 @@ if(SKELLNATIVE_BUILD_TESTS)
   endif()
   add_test(NAME SkellDrawComponentsTests COMMAND SkellDrawComponentsTests)
 endif()
+
+# Opt-in catalog DSP migration gates. Local callers supply existing verified
+# checkouts; the ordinary offline foundation build needs no new dependencies.
+set(SKELLNATIVE_SNAP_SOURCE "" CACHE PATH "Pinned Snap archive checkout")
+set(SKELLNATIVE_SMILE_SOURCE "" CACHE PATH "Pinned Smile reference checkout")
+set(SKELLNATIVE_CATALOG_LANG_SOURCE "" CACHE PATH "Pinned SkellLang checkout")
+if(SKELLNATIVE_BUILD_TESTS AND (SKELLNATIVE_SNAP_SOURCE OR SKELLNATIVE_SMILE_SOURCE OR SKELLNATIVE_CATALOG_LANG_SOURCE))
+  find_package(Python3 3.10 REQUIRED COMPONENTS Interpreter)
+  if(SKELLNATIVE_CATALOG_LANG_SOURCE)
+    set(spacer_controls "${CMAKE_CURRENT_BINARY_DIR}/SpacerControls.inc")
+    add_custom_command(OUTPUT "${spacer_controls}"
+      COMMAND "${CMAKE_COMMAND}" -E rm -f "${spacer_controls}"
+      COMMAND "${Python3_EXECUTABLE}" -B -m skelllang.legacy_controls
+        "${CMAKE_CURRENT_SOURCE_DIR}/vst3/Spacer/Spacer.skell" "${spacer_controls}"
+      WORKING_DIRECTORY "${SKELLNATIVE_CATALOG_LANG_SOURCE}"
+      DEPENDS vst3/Spacer/Spacer.skell
+        "${SKELLNATIVE_CATALOG_LANG_SOURCE}/skelllang/legacy_controls.py"
+        "${SKELLNATIVE_CATALOG_LANG_SOURCE}/skelllang/native_controls.py" VERBATIM)
+    add_executable(SkellCatalogSpacerContracts vst3/tests/LegacySpacerControls.cpp "${spacer_controls}")
+    target_include_directories(SkellCatalogSpacerContracts PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+    target_compile_features(SkellCatalogSpacerContracts PRIVATE cxx_std_17)
+    add_test(NAME SkellCatalogSpacerContracts COMMAND SkellCatalogSpacerContracts)
+    add_test(NAME SkellCatalogSmileDeclaration COMMAND "${Python3_EXECUTABLE}" -B -m skelllang.native_controls
+      "${CMAKE_CURRENT_SOURCE_DIR}/vst3/migration/Smile.skell" --check)
+    set_tests_properties(SkellCatalogSmileDeclaration PROPERTIES WORKING_DIRECTORY "${SKELLNATIVE_CATALOG_LANG_SOURCE}")
+  endif()
+  if(SKELLNATIVE_SNAP_SOURCE)
+    foreach(variant baseline audition)
+      set(core_dir "${CMAKE_CURRENT_BINARY_DIR}/snap-${variant}")
+      set(core "${core_dir}/SnapCore.h")
+      add_custom_command(OUTPUT "${core}"
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${core_dir}"
+        COMMAND "${CMAKE_COMMAND}" -E rm -f "${core}"
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../tools/recover_snap_core.py"
+          "${SKELLNATIVE_SNAP_SOURCE}" "${core}" --variant "${variant}"
+        DEPENDS ../tools/recover_snap_core.py
+          "${SKELLNATIVE_SNAP_SOURCE}/audition/skell-snap-dsp-only.patch" VERBATIM)
+      add_executable(SkellSnapPilot_${variant} tests/SnapPilotTests.cpp "${core}")
+      target_include_directories(SkellSnapPilot_${variant} PRIVATE "${core_dir}")
+      target_link_libraries(SkellSnapPilot_${variant} PRIVATE SkellNativeDSP)
+      add_test(NAME SkellSnapPilot_${variant} COMMAND SkellSnapPilot_${variant})
+    endforeach()
+  endif()
+  if(SKELLNATIVE_SMILE_SOURCE)
+    set(smile_reference "${CMAKE_CURRENT_BINARY_DIR}/SmileReference.h")
+    add_custom_command(OUTPUT "${smile_reference}"
+      COMMAND "${CMAKE_COMMAND}" -E rm -f "${smile_reference}"
+      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../tools/recover_smile_reference.py"
+        "${SKELLNATIVE_SMILE_SOURCE}" "${smile_reference}"
+      DEPENDS ../tools/recover_smile_reference.py
+        "${SKELLNATIVE_SMILE_SOURCE}/Source/PluginProcessor.h"
+        "${SKELLNATIVE_SMILE_SOURCE}/Source/PluginProcessor.cpp" VERBATIM)
+    add_executable(SkellSmilePilotTests tests/SmilePilotTests.cpp "${smile_reference}")
+    target_include_directories(SkellSmilePilotTests PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+    target_link_libraries(SkellSmilePilotTests PRIVATE SkellNativeDSP)
+    add_test(NAME SkellSmilePilotTests COMMAND SkellSmilePilotTests)
+  endif()
+endif()
