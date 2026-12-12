@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <string_view>
 
 namespace Skelly::NativeSpacer {
 
@@ -47,24 +48,50 @@ struct ParameterSpec {
     }
 };
 
-inline constexpr std::array<ParameterSpec, parameterCount> specs{{
-    {"amount", L"Amount", L"%", 0, 100, .1f, 50, 0, Mapping::linear},
-    {"smooth", L"Smooth", L"%", 0, 100, .1f, 30, 0, Mapping::linear},
-    {"link", L"Stereo Link", L"%", 0, 100, .1f, 0, 0, Mapping::linear},
-    {"attack", L"Attack", L"ms", 1, 200, .1f, 10, 20, Mapping::skewed},
-    {"release", L"Release", L"ms", 10, 1000, 1, 150, 150, Mapping::skewed},
-    {"lowcut", L"Low Cut", L"Hz", 20, 20000, 0, 20, 0, Mapping::frequency},
-    {"highcut", L"High Cut", L"Hz", 20, 20000, 0, 20000, 0, Mapping::frequency},
-    {"freeze", L"Freeze", L"", 0, 1, 1, 0, 0, Mapping::toggle},
-    {"power", L"Power", L"", 0, 1, 1, 1, 0, Mapping::toggle},
-    {"pan", L"Pan", L"%", -100, 100, .1f, 0, 0, Mapping::linear},
-    {"ms", L"Mid/Side", L"", 0, 1, 1, 0, 0, Mapping::toggle},
-    {"liveMode", L"Live Tracking", L"", 0, 1, 1, 1, 0, Mapping::toggle},
-}};
+// Keep the original arithmetic and host text conversions, source the contract
+// from SkellLang. Physical interval is distinct from host-visible step count.
+using LegacyMapping = Mapping;
+enum class LegacyFlags { automate, bypass };
+struct LegacyControl {
+    const char* key;
+    std::uint32_t id;
+    const wchar_t* title;
+    const wchar_t* unit;
+    float minimum, maximum, interval, initial, centre;
+    LegacyMapping mapping;
+    int hostSteps;
+    LegacyFlags flags;
+};
+#include "SpacerControls.inc"
 
-inline constexpr std::uint32_t bypassId = 0x62797073u;
-inline constexpr ParameterSpec bypassSpec{"byps", L"Bypass", L"", 0, 1, 1, 0, 0, Mapping::toggle};
-static_assert(bypassSpec.id() != bypassId); // JUCE assigns a reserved ID, independent of its hash.
+constexpr ParameterSpec toSpec(const LegacyControl& c) {
+    return {c.key, c.title, c.unit, c.minimum, c.maximum, c.interval,
+            c.initial, c.centre, c.mapping};
+}
+static_assert(sizeof(legacyControls) / sizeof(legacyControls[0]) == parameterCount + 1);
+inline constexpr auto specs = [] {
+    std::array<ParameterSpec, parameterCount> result{};
+    for (std::size_t i = 0; i < result.size(); ++i) result[i] = toSpec(legacyControls[i]);
+    return result;
+}();
+inline constexpr std::uint32_t bypassId = legacyControls[parameterCount].id;
+inline constexpr ParameterSpec bypassSpec = toSpec(legacyControls[parameterCount]);
+inline constexpr bool legacyContractValid() {
+    constexpr const char* keys[] = {"amount", "smooth", "link", "attack", "release",
+        "lowcut", "highcut", "freeze", "power", "pan", "ms", "liveMode"};
+    for (std::size_t i = 0; i < specs.size(); ++i) {
+        const auto& entry = legacyControls[i];
+        if (std::string_view(entry.key) != keys[i] || entry.id != specs[i].id()
+            || entry.flags != LegacyFlags::automate
+            || entry.hostSteps != (entry.mapping == Mapping::toggle ? 1 : 0)) return false;
+    }
+    const auto& bypass = legacyControls[parameterCount];
+    return std::string_view(bypass.key) == "byps" && bypass.id == 0x62797073u
+        && bypass.flags == LegacyFlags::bypass && bypass.mapping == Mapping::toggle
+        && bypass.hostSteps == 1;
+}
+static_assert(legacyContractValid());
+static_assert(bypassSpec.id() != bypassId); // Reserved VST3 ID, independent of JUCE hash.
 inline constexpr char productId[] = "audio.skell.spacer.native.dev";
 using Values = std::array<float, parameterCount + 1>;
 

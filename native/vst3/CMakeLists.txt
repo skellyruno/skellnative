@@ -111,7 +111,7 @@ if(SKELLNATIVE_SKELLLANG_SOURCE)
 endif()
 FetchContent_Declare(skelllang_compiler
   GIT_REPOSITORY https://github.com/skellyruno/skellLang.git
-  GIT_TAG 93871860d9d2b5b70ecfa6a9f5ddcd444e463431
+  GIT_TAG 183c98fa984b70db9fe5939ce258541196854d28
   SOURCE_SUBDIR compiler-only)
 FetchContent_MakeAvailable(skelllang_compiler)
 set(gain_controls "${CMAKE_CURRENT_BINARY_DIR}/GainControls.inc")
@@ -122,6 +122,18 @@ add_custom_command(OUTPUT "${gain_controls}"
   DEPENDS Source/Gain.skell "${skelllang_compiler_SOURCE_DIR}/skelllang/native_controls.py"
   VERBATIM)
 add_custom_target(SkellNativeGainControls DEPENDS "${gain_controls}")
+# The legacy compiler refuses overwrites. Remove ONLY our generated build output.
+set(spacer_controls "${CMAKE_CURRENT_BINARY_DIR}/SpacerControls.inc")
+add_custom_command(OUTPUT "${spacer_controls}"
+  COMMAND "${CMAKE_COMMAND}" -E rm -f "${spacer_controls}"
+  COMMAND "${Python3_EXECUTABLE}" -B -m skelllang.legacy_controls
+    "${CMAKE_CURRENT_SOURCE_DIR}/Spacer/Spacer.skell" "${spacer_controls}"
+  WORKING_DIRECTORY "${skelllang_compiler_SOURCE_DIR}"
+  DEPENDS Spacer/Spacer.skell
+    "${skelllang_compiler_SOURCE_DIR}/skelllang/legacy_controls.py"
+    "${skelllang_compiler_SOURCE_DIR}/skelllang/native_controls.py"
+  VERBATIM)
+add_custom_target(SkellNativeSpacerControls DEPENDS "${spacer_controls}")
 foreach(target SkellNativeGain SkellNativeVst3AdapterBench)
   add_dependencies(${target} SkellNativeGainControls)
   target_include_directories(${target} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
@@ -160,7 +172,8 @@ if(SKELLNATIVE_BUILD_SPACER)
   endif()
   smtg_add_vst3plugin(SkellSpacerNative PACKAGE_NAME "Skell Spacer Native DEV"
     Spacer/Factory.cpp Spacer/VstProcessor.cpp Spacer/VstController.cpp Spacer/Editor.cpp)
-  target_include_directories(SkellSpacerNative PRIVATE "${SKELLNATIVE_SPACER_SOURCE}/Source")
+  add_dependencies(SkellSpacerNative SkellNativeSpacerControls)
+  target_include_directories(SkellSpacerNative PRIVATE "${SKELLNATIVE_SPACER_SOURCE}/Source" "${CMAKE_CURRENT_BINARY_DIR}")
   target_link_libraries(SkellSpacerNative PRIVATE sdk SkellNativeDSP SkellDrawControls user32 gdi32)
   # Steinberg's moduleinfo generator can emit non-RFC JSON trailing commas.
   # Validate exact Spacer factory IDs and write strict JSON before CI bundles.
@@ -177,6 +190,8 @@ if(SKELLNATIVE_BUILD_SPACER OR SKELLNATIVE_BUILD_MINI)
     "${SDK_ROOT}/public.sdk/source/common/memorystream.cpp"
     "${SDK_ROOT}/public.sdk/source/vst/hosting/module_win32.cpp"
     "${SDK_ROOT}/public.sdk/source/vst/hosting/plugprovider.cpp")
+  add_dependencies(SpacerVst3Parity SkellNativeSpacerControls)
+  target_include_directories(SpacerVst3Parity PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
   target_compile_features(SpacerVst3Parity PRIVATE cxx_std_17)
   target_link_libraries(SpacerVst3Parity PRIVATE sdk_hosting user32 gdi32)
 endif()
@@ -228,3 +243,10 @@ if(MSVC)
   target_compile_options(SkellNativeControlTests PRIVATE /W4 /WX)
 endif()
 add_test(NAME SkellNativeControlTests COMMAND SkellNativeControlTests)
+add_executable(SkellNativeLegacySpacerControls tests/LegacySpacerControls.cpp)
+add_dependencies(SkellNativeLegacySpacerControls SkellNativeSpacerControls)
+target_include_directories(SkellNativeLegacySpacerControls PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+target_compile_features(SkellNativeLegacySpacerControls PRIVATE cxx_std_17)
+add_test(NAME SkellNativeLegacySpacerControls COMMAND SkellNativeLegacySpacerControls)
+# The existing CI target also builds the new parity executable before CTest.
+add_dependencies(SkellNativeControlTests SkellNativeLegacySpacerControls)
