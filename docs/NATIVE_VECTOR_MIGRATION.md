@@ -1,0 +1,5 @@
+# Generated vector gain and migration contract pass
+
+SkellLang 7a26d35e20f869900344f29d461d22655f0864fe is a separate experimental compiler pin. The native catalog now compares generated two-lane SSE2 and scalar-fallback gain to the existing native engine across the same 345,072 sample cases in each reference build. It preserves original float32 conversion/overflow and does not replace shipping DSP. No performance claim.
+
+Snap's existing 21-control contract now runs in the portable build with the exact baseline core and generated Talk declarations. Smile's five declared controls and 16 preset names are verified against the pinned reference source, including intervals, default values and provisional hashed IDs. These are source-level checks; host parameter registration, legacy state, full Smile algorithm, Snap editor and latency notification remain unresolved. No UI/DSP changes to release plugins.

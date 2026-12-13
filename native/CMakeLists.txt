@@ -161,6 +161,16 @@ set(SKELLNATIVE_RUNE_SOURCE "" CACHE PATH "Pinned Rune 2 compiler checkout")
 if(SKELLNATIVE_BUILD_TESTS AND SKELLNATIVE_RUNE_SOURCE)
   find_package(Python3 3.10 REQUIRED COMPONENTS Interpreter)
   set(rune_gain "${CMAKE_CURRENT_BINARY_DIR}/NativeRuneGain.hpp")
+  set(rune_vector "${CMAKE_CURRENT_BINARY_DIR}/NativeRuneVector.hpp")
+  add_custom_command(OUTPUT "${rune_vector}"
+    COMMAND "${CMAKE_COMMAND}" -E rm -f "${rune_vector}"
+    COMMAND "${Python3_EXECUTABLE}" -B -m skelllang.rune
+      "${SKELLNATIVE_RUNE_SOURCE}/examples/RuneVector.skell" "${rune_vector}" --target vector
+    WORKING_DIRECTORY "${SKELLNATIVE_RUNE_SOURCE}"
+    DEPENDS "${SKELLNATIVE_RUNE_SOURCE}/examples/RuneVector.skell"
+      "${SKELLNATIVE_RUNE_SOURCE}/skelllang/rune.py"
+      "${SKELLNATIVE_RUNE_SOURCE}/skelllang/rune_ir.py"
+      "${SKELLNATIVE_RUNE_SOURCE}/skelllang/rune_vector.py" VERBATIM)
   add_custom_command(OUTPUT "${rune_gain}"
     COMMAND "${CMAKE_COMMAND}" -E rm -f "${rune_gain}"
     COMMAND "${Python3_EXECUTABLE}" -B -m skelllang.rune
@@ -171,7 +181,7 @@ if(SKELLNATIVE_BUILD_TESTS AND SKELLNATIVE_RUNE_SOURCE)
       "${SKELLNATIVE_RUNE_SOURCE}/skelllang/rune_parser.py"
       "${SKELLNATIVE_RUNE_SOURCE}/skelllang/rune_ir.py"
       "${SKELLNATIVE_RUNE_SOURCE}/skelllang/rune_realtime.py" VERBATIM)
-  add_executable(SkellNativeRunePilotTests tests/RunePilotTests.cpp "${rune_gain}")
+  add_executable(SkellNativeRunePilotTests tests/RunePilotTests.cpp "${rune_gain}" "${rune_vector}")
   target_link_libraries(SkellNativeRunePilotTests PRIVATE SkellNativeDSP)
   target_include_directories(SkellNativeRunePilotTests PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
   if(MSVC)
@@ -180,15 +190,39 @@ if(SKELLNATIVE_BUILD_TESTS AND SKELLNATIVE_RUNE_SOURCE)
     target_compile_options(SkellNativeRunePilotTests PRIVATE -Wall -Wextra -Wpedantic -Werror -fno-exceptions -fno-fast-math)
   endif()
   add_test(NAME SkellNativeRunePilotTests COMMAND SkellNativeRunePilotTests)
-  add_executable(SkellNativeRunePilotScalarTests tests/RunePilotTests.cpp "${rune_gain}")
+  add_executable(SkellNativeRunePilotScalarTests tests/RunePilotTests.cpp "${rune_gain}" "${rune_vector}")
   add_dependencies(SkellNativeRunePilotScalarTests SkellNativeRunePilotTests)
   target_link_libraries(SkellNativeRunePilotScalarTests PRIVATE SkellNativeDSP)
   target_include_directories(SkellNativeRunePilotScalarTests PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
-  target_compile_definitions(SkellNativeRunePilotScalarTests PRIVATE SKELLNATIVE_DISABLE_SIMD=1)
+  target_compile_definitions(SkellNativeRunePilotScalarTests PRIVATE SKELLNATIVE_DISABLE_SIMD=1 SKELLY_RUNE_SCALAR=1)
   if(MSVC)
     target_compile_options(SkellNativeRunePilotScalarTests PRIVATE /W4 /WX /EHs-c-)
   else()
     target_compile_options(SkellNativeRunePilotScalarTests PRIVATE -Wall -Wextra -Wpedantic -Werror -fno-exceptions -fno-fast-math)
   endif()
   add_test(NAME SkellNativeRunePilotScalarTests COMMAND SkellNativeRunePilotScalarTests)
+endif()
+
+# Existing host-independent Snap control mapping also runs on Linux.
+if(SKELLNATIVE_BUILD_TESTS AND SKELLNATIVE_SNAP_SOURCE AND SKELLNATIVE_CATALOG_LANG_SOURCE)
+  set(snap_controls_dir "${CMAKE_CURRENT_BINARY_DIR}/snap-portable-controls")
+  set(snap_controls "${snap_controls_dir}/SnapControls.inc")
+  add_custom_command(OUTPUT "${snap_controls}"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${snap_controls_dir}"
+    COMMAND "${CMAKE_COMMAND}" -E rm -f "${snap_controls}"
+    COMMAND "${Python3_EXECUTABLE}" -B -m skelllang.talk
+      "${CMAKE_CURRENT_SOURCE_DIR}/vst3/Snap/Snap.talk.skell" "${snap_controls}"
+    WORKING_DIRECTORY "${SKELLNATIVE_CATALOG_LANG_SOURCE}"
+    DEPENDS vst3/Snap/Snap.talk.skell
+      "${SKELLNATIVE_CATALOG_LANG_SOURCE}/skelllang/talk.py" VERBATIM)
+  add_executable(SkellSnapPortableControls tests/SnapControlTests.cpp "${snap_controls}" "${CMAKE_CURRENT_BINARY_DIR}/snap-baseline/SnapCore.h")
+  add_dependencies(SkellSnapPortableControls SkellSnapPilot_baseline)
+  target_include_directories(SkellSnapPortableControls PRIVATE "${snap_controls_dir}" "${CMAKE_CURRENT_BINARY_DIR}/snap-baseline")
+  target_link_libraries(SkellSnapPortableControls PRIVATE SkellNativeDSP)
+  add_test(NAME SkellSnapPortableControls COMMAND SkellSnapPortableControls)
+endif()
+if(SKELLNATIVE_BUILD_TESTS AND SKELLNATIVE_SMILE_SOURCE AND SKELLNATIVE_CATALOG_LANG_SOURCE)
+  add_test(NAME SkellSmileReferenceControls COMMAND "${Python3_EXECUTABLE}" -B
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_smile_reference_controls.py"
+    "${SKELLNATIVE_SMILE_SOURCE}" "${CMAKE_CURRENT_SOURCE_DIR}/vst3/migration/Smile.talk.skell")
 endif()
