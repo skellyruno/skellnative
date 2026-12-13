@@ -79,6 +79,42 @@ int main(){
             }
         }
     }
+    // The display snapshot is unchanged, but published in bounded slices.
+    // At 4096 points: 64 capture + 448 FFT + 32 bin steps = 544 frames.
+    // Test several consecutive hops, a reset during a pending snapshot, and
+    // the non-multiple-of-four detector tail at low sample rates.
+    for(double rate:{8000.,44100.,48000.,96000.,192000.}){
+        auto ref=std::make_unique<skell::ZeroLatencyEngine>();
+        auto port=std::make_unique<skell::ZeroLatencyEngineLang>();
+        ref->prepare(rate);port->prepare(rate);
+        skell::SpacerParams params{};params.power=true;params.amount=.8f;
+        params.smooth=.3f;params.attackMs=7.f;params.releaseMs=130.f;
+        ref->setParams(params);port->setParams(params);
+        std::array<float,skell::ZeroLatencyEngine::kDisp> rm{},rs{},rc{},pm{},ps{},pc{};
+        float main0=0.f,main1=0.f,lang0=0.f,lang1=0.f,side0=0.f,side1=0.f;
+        float* m[]{&main0,&main1};float* v[]{&lang0,&lang1};const float* sc[]{&side0,&side1};
+        for(int cycle=0;cycle<2;++cycle){
+            ref->reset();port->reset();
+            for(int i=0;i<2048*3+600;++i){
+                const double t=6.283185307179586*double(i)/rate;
+                main0=lang0=float(.3*std::sin(230*t));main1=lang1=float(.2*std::cos(410*t));
+                side0=float(.4*std::sin(880*t));side1=float(.2*std::cos(1320*t));
+                ref->process(m,sc,2,2,1);port->process(v,sc,2,2,1);
+                if(std::memcmp(&main0,&lang0,4)||std::memcmp(&main1,&lang1,4))return 11;
+                if(i%2048==2047)ref->getDisplay(rm.data(),rs.data(),rc.data());
+                if(i>=2048 && i%2048==599){
+                    port->getDisplay(pm.data(),ps.data(),pc.data());
+                    if(std::memcmp(rm.data(),pm.data(),sizeof(rm))||
+                       std::memcmp(rs.data(),ps.data(),sizeof(rs))||
+                       std::memcmp(rc.data(),pc.data(),sizeof(rc))){
+                        std::printf("Display snapshot mismatch rate=%.0f frame=%d\n",rate,i);return 12;
+                    }
+                }
+                if(cycle==0&&i==2150)break; // reset midway through snapshot FFT
+            }
+        }
+    }
+    std::puts("PASS: exact sliced spectrum snapshots at five rates and reset during pending FFT");
     if(!active)return 7;
     std::printf("PASS: Spacer Live %zu active-sidechain sample comparisons; Snap %zu sample comparisons, all modes/latencies, exact telemetry and delay\n",spacerSamples,snapSamples);
 }

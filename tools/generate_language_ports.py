@@ -98,6 +98,72 @@ def spacer_port(source):
     }
     const float aCoef=cachedAttack,rCoef=cachedRelease,peakDecay=cachedPeak;""")
     s=replace(s,"float stepSec = 0.f,","float poleStep=-1.f,poleAttack=-1.f,poleRelease=-1.f,cachedAttack=0.f,cachedRelease=0.f,cachedPeak=0.f;\n  float stepSec = 0.f,")
+    # Cache repeated smoothing weights in their original summation order.
+    s=replace(s,"float stepSec = 0.f,","float smoothWidth=-1.f; int smoothBands=-1; float smoothWeights[2*kSpan+1]={}, smoothSums[kBands]={};\n  float stepSec = 0.f,")
+    s=replace(s,"const float h = params.smooth * 0.5f * (float)kBandsPerOct;   // spread (in bands) of the detected power (up to 1/2 octave)", """const float h = params.smooth * 0.5f * (float)kBandsPerOct;
+    if (smoothWidth!=h || smoothBands!=nb) {
+      smoothWidth=h;smoothBands=nb;
+      for(int j=-kSpan;j<=kSpan;++j)smoothWeights[j+kSpan]=clamp01(h-(float)std::abs(j)+1.f);
+      for(int i=0;i<nb;++i){
+        float sum=0.f;
+        for(int j=-kSpan;j<=kSpan;++j)if(i+j>=0 && i+j<nb)sum+=smoothWeights[j+kSpan];
+        smoothSums[i]=sum;
+      }
+    }""")
+    s=replace(s,"float sum = 0.f, wsum = 0.f;","float sum = 0.f;")
+    s=replace(s,"const float w = clamp01(h - (float)std::abs(j) + 1.f);\n          sum += w * anaPow[d][q]; wsum += w;","sum += smoothWeights[j+kSpan] * anaPow[d][q];")
+    s=replace(s,"ps[i] = 2.f * sum / wsum;","ps[i] = 2.f * sum / smoothSums[i];")
+    s=replace(s,"float a1 = 0, a2 = 0, a3 = 0, m1 = 0, ic1 = 0, ic2 = 0;","float a1 = 0, a2 = 0, a3 = 0, m1 = 0, ic1 = 0, ic2 = 0, lastCut = 0;")
+    s=replace(s,"const float A = std::exp(-cut * 0.05756463f);","if (b.on && b.lastCut==cut) { anyActive=true; continue; }\n        b.lastCut=cut;\n        const float A = std::exp(-cut * 0.05756463f);")
+    # Spectrum analysis is independent of the actual audio path. Spread the
+    # snapshot copy, FFT and bin publication across subsequent samples.
+    s=replace(s,'#include "SpacerKernelF32x4.hpp"','#include "SpacerKernelF32x4.hpp"\n#include <SkellNative/SlicedFft.h>')
+    s=replace(s,"dispFft.init(kDispN);","dispFft.init(kPi);")
+    s=replace(s,"dispPos = 0; dispCount = 0;","dispPos = 0; dispCount = 0; displayPhase=0; dispFft.cancel();")
+    s=replace(s,"  FFT dispFft;","  skellnative::SlicedFft<kDispN> dispFft;\n  int displayPhase=0, snapshotPos=0, captureCursor=0, binCursor=0;\n  float displayCutSnapshot[kBands]={};")
+    start=s.index("  void feedDisplay(float track, float side) {")
+    end=s.index("    const float norm = 4.0f / (float)kDispN;",start)
+    s=s[:start]+"""  void feedDisplay(float track, float side) {
+    // Copy before the newest sample overwrites the oldest snapshot sample.
+    // At 64 snapshot samples per input sample the reader always stays ahead.
+    advanceDisplay();
+    dispTrack[(size_t)dispPos] = track;
+    dispSc[(size_t)dispPos] = side;
+    dispPos = (dispPos + 1) & (kDispN - 1);
+    if (++dispCount >= kDispN / 2) {
+      dispCount=0; snapshotPos=dispPos; captureCursor=0; binCursor=0;
+      std::copy_n(cutDb,kBands,displayCutSnapshot);
+      displayPhase=1;
+    }
+  }
+
+  void advanceDisplay() {
+    if(displayPhase==1){
+      const int end=std::min(kDispN,captureCursor+64);
+      for(int n=captureCursor;n<end;++n){
+        const int idx=(snapshotPos+n)&(kDispN-1);
+        dispRe[(size_t)n]=dispTrack[(size_t)idx]*dispWin[(size_t)n];
+        dispIm[(size_t)n]=dispSc[(size_t)idx]*dispWin[(size_t)n];
+      }
+      captureCursor=end;
+      if(captureCursor==kDispN){dispFft.begin();displayPhase=2;}
+      return;
+    }
+    if(displayPhase==2){
+      if(dispFft.advance(dispRe.data(),dispIm.data(),64))displayPhase=3;
+      return;
+    }
+    if(displayPhase!=3)return;
+    const int end=std::min(kDisp,binCursor+8);
+"""+s[end:]
+    # Change only the display-bin loop, not prepare/getDisplay.
+    start=s.index("    const float norm = 4.0f / (float)kDispN;")
+    end=s.index("\n  double fs",start)
+    display=s[start:end]
+    display=replace(display,"for (int i = 0; i < kDisp; ++i)","for (int i = binCursor; i < end; ++i)")
+    display=replace(display,"cutDb[lo] + (cutDb[hi] - cutDb[lo])","displayCutSnapshot[lo] + (displayCutSnapshot[hi] - displayCutSnapshot[lo])")
+    display=replace(display,"    }\n  }\n","    }\n    binCursor=end;if(binCursor==kDisp)displayPhase=0;\n  }\n")
+    s=s[:start]+display+s[end:]
     return s
 
 def snap_port(source):

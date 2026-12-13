@@ -6,7 +6,7 @@ function(skell_language_ports target lang spacer snap)
   add_custom_command(OUTPUT ${files}
     COMMAND "${Python3_EXECUTABLE}" -B -m tools.generate_language_ports "${lang}" "${spacer}" "${snap}" "${out}"
     WORKING_DIRECTORY "${root}"
-    DEPENDS "${root}/tools/generate_language_ports.py" "${root}/tools/recover_snap_core.py"
+    DEPENDS "${root}/native/include/SkellNative/SlicedFft.h" "${root}/tools/generate_language_ports.py" "${root}/tools/recover_snap_core.py"
       "${root}/native/migration/SpacerLive.rune.skell" "${root}/native/migration/SnapAudio.rune.skell"
       "${root}/native/migration/SnapControl.rune.skell" "${lang}/skelllang/rune_kernel.py" "${lang}/skelllang/rune.py"
       "${lang}/skelllang/rune_ir.py" "${spacer}/Source/ZeroLatencyEngine.h"
