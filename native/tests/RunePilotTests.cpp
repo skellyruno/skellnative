@@ -4,7 +4,7 @@
 #include <cstring>
 #include <cstdint>
 #include <limits>
-#include <iostream>
+#include <cstdio>
 
 using namespace skellnative;
 int main() {
@@ -62,5 +62,5 @@ int main() {
     }
     double sentinel=17;
     if(skelly_rune_rt::sk_blend(std::numeric_limits<double>::quiet_NaN(),.1,.5,sentinel)||sentinel!=17) return 5;
-    std::cout<<"PASS: "<<compared<<" bitwise Gain samples at four rates; 1001 blend cases; failure checks\n";
+    std::printf("PASS: %zu bitwise Gain samples; 1001 blend cases; failure checks\n",compared);
 }
