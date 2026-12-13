@@ -56,6 +56,35 @@ int main(){
             compared+=N*2;
         }
     }
+    // Recording-sized blocks, held parameters and live control changes.
+    for(double rate:{44100.,48000.,96000.,192000.}){
+        for(std::size_t n:{16u,32u,64u,128u}){
+            float d=1.f,h=0.f,m=1.f;
+            for(unsigned block=0;block<128;++block){
+                if(block%4==0){
+                    d=float(next()%4001u)/1000.f;
+                    h=block%8==0?-0.f:float(next()%2001u)/1000.f-1.f;
+                    m=float(next()%1001u)/1000.f;
+                    if(!color.configure(d,h,m))return 16;
+                    if(color.configure(d,h,std::numeric_limits<float>::infinity()))return 17;
+                }
+                const std::size_t offset=block%8;
+                a.fill(-0.f);b.fill(0.f);
+                for(std::size_t k=offset;k<offset+n;++k){
+                    const double time=double(k+block*n)/rate;
+                    a[k]=float(.8*std::sin(6.283185307179586*220.*time));
+                    b[k]=float(.4*std::cos(6.283185307179586*331.*time));
+                }
+                x=a;y=b;
+                for(std::size_t k=offset;k<offset+n;++k){
+                    x[k]=reference(a[k],d,h,m);y[k]=reference(b[k],d,h,m);
+                }
+                if(!color.process({{a.data()+offset,b.data()+offset},2,n}))return 18;
+                if(std::memcmp(a.data(),x.data(),sizeof(a))||std::memcmp(b.data(),y.data(),sizeof(b)))return 19;
+                compared+=2*n;
+            }
+        }
+    }
     if(!color.configure(1,0,.5f))return 8;
     if(color.configure(2,0,std::numeric_limits<float>::quiet_NaN()))return 9;
     a.fill(.25f);x=a;
