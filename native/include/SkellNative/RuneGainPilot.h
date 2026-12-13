@@ -3,6 +3,7 @@
 #include <SkellNative/Dsp.h>
 #include "NativeRuneGain.hpp"
 namespace skellnative::rune_pilot {
+static_assert(std::numeric_limits<float>::is_iec559 && sizeof(float)==4);
 class Gain final {
 public:
     void setLinear(float v) noexcept { linear_=clampFinite(v,0.f,4.f,1.f); }
@@ -19,7 +20,7 @@ public:
                 constexpr double edge=double(max)+0x1p103;
                 b.channel[ch][i]=y>=edge?std::numeric_limits<float>::infinity()
                     : y<=-edge?-std::numeric_limits<float>::infinity()
-                    : static_cast<float>(y);
+                    : y>double(max)?max:y<-double(max)?-max:static_cast<float>(y);
             }
         return true;
     }

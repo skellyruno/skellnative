@@ -2,6 +2,7 @@
 #include <array>
 #include <cmath>
 #include <cstring>
+#include <cstdint>
 #include <limits>
 #include <iostream>
 
@@ -30,6 +31,27 @@ int main() {
             if(std::memcmp(a.data(),c.data(),sizeof(a))||std::memcmp(b.data(),d.data(),sizeof(b))) return 2;
             compared+=2*frames;
         }
+    }
+    // Deterministic arbitrary float32 bit patterns, including subnormal,
+    // nonfinite and near-overflow samples. Compare exact scalar or SIMD build.
+    std::uint32_t rng=0x534b454cu;
+    auto next=[&]() noexcept {
+        rng=rng*1664525u+1013904223u;
+        return rng;
+    };
+    for(unsigned batch=0;batch<128;++batch) {
+        const float gain=static_cast<float>(next()%40001u)/10000.f;
+        for(std::size_t i=0;i<frames;++i){
+            auto bits=next();std::memcpy(&a[i],&bits,sizeof(bits));
+            bits=next();std::memcpy(&b[i],&bits,sizeof(bits));
+        }
+        c=a;d=b;
+        Gain ref;rune_pilot::Gain generated;
+        ref.setLinear(gain);generated.setLinear(gain);
+        if(!ref.process({{a.data(),b.data()},2,frames})||
+           !generated.process({{c.data(),d.data()},2,frames})) return 6;
+        if(std::memcmp(a.data(),c.data(),sizeof(a))||std::memcmp(b.data(),d.data(),sizeof(b))) return 7;
+        compared+=2*frames;
     }
     rune_pilot::Gain g;
     if(!g.process({{nullptr,nullptr},2,0})||g.process({{nullptr,nullptr},2,8})) return 3;
