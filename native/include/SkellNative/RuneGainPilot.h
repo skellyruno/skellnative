@@ -3,6 +3,7 @@
 #include <SkellNative/Dsp.h>
 #include "NativeRuneGain.hpp"
 #include "NativeRuneVector.hpp"
+#include "NativeRuneAudio.hpp"
 namespace skellnative::rune_pilot {
 static_assert(std::numeric_limits<float>::is_iec559 && sizeof(float)==4);
 inline float toFloat(double y) noexcept {
@@ -52,6 +53,18 @@ public:
                 x[i]=toFloat(y);
             }
         }
+        return true;
+    }
+private:
+    float linear_=1.f;
+};
+class AudioGain final {
+public:
+    void setLinear(float v) noexcept { linear_=clampFinite(v,0.f,4.f,1.f); }
+    bool process(Block b) const noexcept {
+        if(!b.valid())return false;
+        for(std::size_t ch=0;ch<b.channelCount;++ch)
+            if(!skelly_rune_audio::sk_gain(b.channel[ch],b.frames,linear_))return false;
         return true;
     }
 private:

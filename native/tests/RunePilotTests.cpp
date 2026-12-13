@@ -9,7 +9,7 @@
 using namespace skellnative;
 int main() {
     constexpr std::size_t frames=1027;
-    std::array<float,frames> a{},b{},c{},d{},e{},f{};
+    std::array<float,frames> a{},b{},c{},d{},e{},f{},g0{},g1{};
     std::size_t compared=0;
     for(double rate:{44100.0,48000.0,96000.0,192000.0}) {
         for(float gain:{0.f,.125f,.5f,1.f,1.5f,2.f,4.f,-1.f,5.f,
@@ -23,13 +23,13 @@ int main() {
             a[2]=-0.f;
             a[3]=std::numeric_limits<float>::max();
             a[4]=-std::numeric_limits<float>::max();
-            c=a;d=b;e=a;f=b;
-            Gain ref; rune_pilot::Gain generated; rune_pilot::VectorGain vector;
-            ref.setLinear(gain);generated.setLinear(gain);vector.setLinear(gain);
+            c=a;d=b;e=a;f=b;g0=a;g1=b;
+            Gain ref; rune_pilot::Gain generated; rune_pilot::VectorGain vector; rune_pilot::AudioGain audio;
+            ref.setLinear(gain);generated.setLinear(gain);vector.setLinear(gain);audio.setLinear(gain);
             if(!ref.process({{a.data(),b.data()},2,frames})||
                !generated.process({{c.data(),d.data()},2,frames})||
-               !vector.process({{e.data(),f.data()},2,frames})) return 1;
-            if(std::memcmp(a.data(),c.data(),sizeof(a))||std::memcmp(b.data(),d.data(),sizeof(b))||std::memcmp(a.data(),e.data(),sizeof(a))||std::memcmp(b.data(),f.data(),sizeof(b))) return 2;
+               !vector.process({{e.data(),f.data()},2,frames})||!audio.process({{g0.data(),g1.data()},2,frames})) return 1;
+            if(std::memcmp(a.data(),c.data(),sizeof(a))||std::memcmp(b.data(),d.data(),sizeof(b))||std::memcmp(a.data(),e.data(),sizeof(a))||std::memcmp(b.data(),f.data(),sizeof(b))||std::memcmp(a.data(),g0.data(),sizeof(a))||std::memcmp(b.data(),g1.data(),sizeof(b))) return 2;
             compared+=2*frames;
         }
     }
@@ -46,13 +46,13 @@ int main() {
             auto bits=next();std::memcpy(&a[i],&bits,sizeof(bits));
             bits=next();std::memcpy(&b[i],&bits,sizeof(bits));
         }
-        c=a;d=b;e=a;f=b;
-        Gain ref;rune_pilot::Gain generated; rune_pilot::VectorGain vector;
-        ref.setLinear(gain);generated.setLinear(gain);vector.setLinear(gain);
+        c=a;d=b;e=a;f=b;g0=a;g1=b;
+        Gain ref;rune_pilot::Gain generated; rune_pilot::VectorGain vector; rune_pilot::AudioGain audio;
+        ref.setLinear(gain);generated.setLinear(gain);vector.setLinear(gain);audio.setLinear(gain);
         if(!ref.process({{a.data(),b.data()},2,frames})||
            !generated.process({{c.data(),d.data()},2,frames})||
-               !vector.process({{e.data(),f.data()},2,frames})) return 6;
-        if(std::memcmp(a.data(),c.data(),sizeof(a))||std::memcmp(b.data(),d.data(),sizeof(b))||std::memcmp(a.data(),e.data(),sizeof(a))||std::memcmp(b.data(),f.data(),sizeof(b))) return 7;
+               !vector.process({{e.data(),f.data()},2,frames})||!audio.process({{g0.data(),g1.data()},2,frames})) return 6;
+        if(std::memcmp(a.data(),c.data(),sizeof(a))||std::memcmp(b.data(),d.data(),sizeof(b))||std::memcmp(a.data(),e.data(),sizeof(a))||std::memcmp(b.data(),f.data(),sizeof(b))||std::memcmp(a.data(),g0.data(),sizeof(a))||std::memcmp(b.data(),g1.data(),sizeof(b))) return 7;
         compared+=2*frames;
     }
     rune_pilot::Gain g;
@@ -64,5 +64,5 @@ int main() {
     }
     double sentinel=17;
     if(skelly_rune_rt::sk_blend(std::numeric_limits<double>::quiet_NaN(),.1,.5,sentinel)||sentinel!=17) return 5;
-    std::printf("PASS: %zu bitwise Gain samples per generated backend (scalar and vector); 1001 blend cases\n",compared);
+    std::printf("PASS: %zu bitwise Gain samples per generated backend (scalar, vector and audio-f32); 1001 blend cases\n",compared);
 }

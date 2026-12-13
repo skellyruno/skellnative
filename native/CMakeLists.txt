@@ -162,12 +162,23 @@ if(SKELLNATIVE_BUILD_TESTS AND SKELLNATIVE_RUNE_SOURCE)
   find_package(Python3 3.10 REQUIRED COMPONENTS Interpreter)
   set(rune_gain "${CMAKE_CURRENT_BINARY_DIR}/NativeRuneGain.hpp")
   set(rune_vector "${CMAKE_CURRENT_BINARY_DIR}/NativeRuneVector.hpp")
+  set(rune_audio "${CMAKE_CURRENT_BINARY_DIR}/NativeRuneAudio.hpp")
+  add_custom_command(OUTPUT "${rune_audio}"
+    COMMAND "${CMAKE_COMMAND}" -E rm -f "${rune_audio}"
+    COMMAND "${Python3_EXECUTABLE}" -B -m skelllang.rune
+      "${CMAKE_CURRENT_SOURCE_DIR}/migration/NativeGainBlock.rune.skell" "${rune_audio}" --target audio-f32
+    WORKING_DIRECTORY "${SKELLNATIVE_RUNE_SOURCE}"
+    DEPENDS migration/NativeGainBlock.rune.skell
+      "${SKELLNATIVE_RUNE_SOURCE}/skelllang/rune.py"
+      "${SKELLNATIVE_RUNE_SOURCE}/skelllang/rune_audio.py"
+      "${SKELLNATIVE_RUNE_SOURCE}/skelllang/rune_ir.py"
+      "${SKELLNATIVE_RUNE_SOURCE}/skelllang/typed_ir.py" VERBATIM)
   add_custom_command(OUTPUT "${rune_vector}"
     COMMAND "${CMAKE_COMMAND}" -E rm -f "${rune_vector}"
     COMMAND "${Python3_EXECUTABLE}" -B -m skelllang.rune
       "${SKELLNATIVE_RUNE_SOURCE}/examples/RuneVector.skell" "${rune_vector}" --target vector
     WORKING_DIRECTORY "${SKELLNATIVE_RUNE_SOURCE}"
-    DEPENDS "${SKELLNATIVE_RUNE_SOURCE}/examples/RuneVector.skell"
+    DEPENDS "${SKELLNATIVE_RUNE_SOURCE}/examples/RuneVector.skell" "${SKELLNATIVE_RUNE_SOURCE}/skelllang/typed_ir.py"
       "${SKELLNATIVE_RUNE_SOURCE}/skelllang/rune.py"
       "${SKELLNATIVE_RUNE_SOURCE}/skelllang/rune_ir.py"
       "${SKELLNATIVE_RUNE_SOURCE}/skelllang/rune_vector.py" VERBATIM)
@@ -176,12 +187,12 @@ if(SKELLNATIVE_BUILD_TESTS AND SKELLNATIVE_RUNE_SOURCE)
     COMMAND "${Python3_EXECUTABLE}" -B -m skelllang.rune
       "${CMAKE_CURRENT_SOURCE_DIR}/migration/NativeGain.rune.skell" "${rune_gain}" --target realtime
     WORKING_DIRECTORY "${SKELLNATIVE_RUNE_SOURCE}"
-    DEPENDS migration/NativeGain.rune.skell
+    DEPENDS migration/NativeGain.rune.skell "${SKELLNATIVE_RUNE_SOURCE}/skelllang/typed_ir.py"
       "${SKELLNATIVE_RUNE_SOURCE}/skelllang/rune.py"
       "${SKELLNATIVE_RUNE_SOURCE}/skelllang/rune_parser.py"
       "${SKELLNATIVE_RUNE_SOURCE}/skelllang/rune_ir.py"
       "${SKELLNATIVE_RUNE_SOURCE}/skelllang/rune_realtime.py" VERBATIM)
-  add_executable(SkellNativeRunePilotTests tests/RunePilotTests.cpp "${rune_gain}" "${rune_vector}")
+  add_executable(SkellNativeRunePilotTests tests/RunePilotTests.cpp "${rune_gain}" "${rune_vector}" "${rune_audio}")
   target_link_libraries(SkellNativeRunePilotTests PRIVATE SkellNativeDSP)
   target_include_directories(SkellNativeRunePilotTests PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
   if(MSVC)
@@ -190,7 +201,7 @@ if(SKELLNATIVE_BUILD_TESTS AND SKELLNATIVE_RUNE_SOURCE)
     target_compile_options(SkellNativeRunePilotTests PRIVATE -Wall -Wextra -Wpedantic -Werror -fno-exceptions -fno-fast-math)
   endif()
   add_test(NAME SkellNativeRunePilotTests COMMAND SkellNativeRunePilotTests)
-  add_executable(SkellNativeRunePilotScalarTests tests/RunePilotTests.cpp "${rune_gain}" "${rune_vector}")
+  add_executable(SkellNativeRunePilotScalarTests tests/RunePilotTests.cpp "${rune_gain}" "${rune_vector}" "${rune_audio}")
   add_dependencies(SkellNativeRunePilotScalarTests SkellNativeRunePilotTests)
   target_link_libraries(SkellNativeRunePilotScalarTests PRIVATE SkellNativeDSP)
   target_include_directories(SkellNativeRunePilotScalarTests PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
@@ -250,7 +261,7 @@ if(SKELLNATIVE_BUILD_TESTS AND SKELLNATIVE_RUNE_SOURCE)
     target_compile_options(SkellNativeSignal2Tests PRIVATE -Wall -Wextra -Wpedantic -Werror -fno-exceptions -fno-fast-math -ffp-contract=off)
   endif()
   add_test(NAME SkellNativeSignal2Tests COMMAND SkellNativeSignal2Tests)
-  add_executable(SkellNativeRuneBenchmark tests/RuneBenchmark.cpp "${rune_gain}" "${rune_vector}")
+  add_executable(SkellNativeRuneBenchmark tests/RuneBenchmark.cpp "${rune_gain}" "${rune_vector}" "${rune_audio}")
   add_dependencies(SkellNativeRuneBenchmark SkellNativeRunePilotTests)
   target_include_directories(SkellNativeRuneBenchmark PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
   target_link_libraries(SkellNativeRuneBenchmark PRIVATE SkellNativeDSP)
