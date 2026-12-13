@@ -1,0 +1,5 @@
+# Faster public Windows test delivery
+
+Use Actions → SkellNative Windows VST3 (JUCE-free) → Run workflow → public_only for Gain, Spacer DEV and Snap DEV. This explicit manual option does not run the private Mini job; ordinary PR/main builds preserve both existing jobs. After the public validation succeeds, the run summary contains a direct artifact link. It contains complete bundle directories (not flattened DLL files), exact source commit, per-file SHA256 and test-only installation instructions. No public release is created; retention 30 days.
+
+Public pinned SDK, compiler, Spacer and Snap source checkouts are cached separately from binaries. Restore verifies exact commits and clean worktrees; SDK submodule pins and completeness are checked. No private source, credentials or build output cached. Cache miss fetches only pinned public commits. CMake then uses explicit local dependency overrides in disconnected mode. Every build recompiles and reruns existing tests; no validation bypass. Timings must be compared across cold/warm runs before claiming build speedup. Mini private dependency still needs authorized access.

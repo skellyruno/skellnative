@@ -13,6 +13,11 @@ on:
       - "tools/**"
       - ".github/workflows/native-vst3.yml"
   workflow_dispatch:
+    inputs:
+      public_only:
+        description: 'Build and package public DEV plugins only (no private Mini checkout)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -24,6 +29,7 @@ concurrency:
 
 jobs:
   direct-vst3:
+    if: ${{ github.event_name != 'workflow_dispatch' || !inputs.public_only }}
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
@@ -165,9 +171,17 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.13'
-      - name: Configure Gain and Spacer (no private Mini dependency)
+      - name: Restore pinned public dependency sources
+        uses: actions/cache@v4
+        with:
+          path: .skell-build-deps
+          key: native-vst3-public-source-v1-${{ runner.os }}-${{ hashFiles('tools/prepare_public_vst3.py', 'native/vst3/CMakeLists.txt') }}
+      - name: Verify or recover exact public dependency sources
+        run: python -m tools.prepare_public_vst3 .skell-build-deps
+      - name: Configure public plugins from local pinned sources
         shell: pwsh
-        run: cmake -S native/vst3 -B native/vst3/build-public -A x64 -DSKELLNATIVE_BUILD_MINI=OFF -DSKELLNATIVE_BUILD_SPACER=ON -DSKELLNATIVE_BUILD_SNAP=ON
+        run: |
+          cmake -S native/vst3 -B native/vst3/build-public -A x64 -DSKELLNATIVE_BUILD_MINI=OFF -DSKELLNATIVE_BUILD_SPACER=ON -DSKELLNATIVE_BUILD_SNAP=ON "-DSKELLNATIVE_STEINBERG_SDK=$PWD/.skell-build-deps/sdk" "-DSKELLNATIVE_SKELLLANG_SOURCE=$PWD/.skell-build-deps/lang" "-DSKELLNATIVE_SPACER_SOURCE=$PWD/.skell-build-deps/spacer" "-DSKELLNATIVE_SNAP_SOURCE=$PWD/.skell-build-deps/snap" -DFETCHCONTENT_FULLY_DISCONNECTED=ON
       - name: Compile actual public native VST3s and regression executables
         shell: pwsh
         run: cmake --build native/vst3/build-public --target SkellNativeGain SkellSpacerNative SkellNativeControlTests SkellNativeVst3AdapterBench SpacerVst3Parity SkellSnapNative SkellSnapNativeContracts validator --config Release --parallel 2
@@ -191,3 +205,29 @@ jobs:
             & $validator.FullName $bundle
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
+      - name: Package exact validated Windows DEV bundles
+        id: package
+        shell: pwsh
+        run: |
+          python -m tools.package_public_vst3 native/vst3/build-public/VST3/Release public-vst3-package --commit "$env:GITHUB_SHA" --run "$env:GITHUB_RUN_ID"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          "short_sha=$($env:GITHUB_SHA.Substring(0,12))" >> $env:GITHUB_OUTPUT
+      - name: Upload complete public VST3 test package
+        id: upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: SkellNative-Windows-x64-DEV-${{ steps.package.outputs.short_sha }}
+          path: public-vst3-package/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Direct download and acceptance status
+        shell: pwsh
+        run: |
+          @"
+          ## Windows x64 — experimental VST3 test package
+          [Download Gain, Spacer DEV and Snap DEV](${{ steps.upload.outputs.artifact-url }})
+          Commit: $env:GITHUB_SHA
+          Artifact archive SHA256: ${{ steps.upload.outputs.artifact-digest }}
+          Includes complete VST3 bundle directories, per-file SHA256 manifest and installation instructions.
+          Automated public build and validation passed; physical FL Studio acceptance NOT RUN. Mini excluded.
+          "@ >> $env:GITHUB_STEP_SUMMARY
