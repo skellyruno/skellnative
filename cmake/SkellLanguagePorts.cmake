@@ -1,10 +1,7 @@
 function(skell_language_ports target lang spacer snap)
-  set(root "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/..")
-  # CMAKE_CURRENT_FUNCTION_LIST_DIR introduced in CMake 3.17; use the project
-  # source's known native or native/vst3 parent via an explicit global variable.
   set(root "${SKELL_PORT_REPO_ROOT}")
   set(out "${CMAKE_CURRENT_BINARY_DIR}/language-ports")
-  set(files "${out}/SpacerKernelF32.hpp" "${out}/SnapKernelF32.hpp" "${out}/SnapKernelF64.hpp"
+  set(files "${out}/SpacerKernelF32.hpp" "${out}/SpacerKernelF32x4.hpp" "${out}/SnapKernelF32.hpp" "${out}/SnapKernelF64.hpp"
             "${out}/ZeroLatencyEngineLang.h" "${out}/SnapCoreLang.h")
   add_custom_command(OUTPUT ${files}
     COMMAND "${Python3_EXECUTABLE}" -B -m tools.generate_language_ports "${lang}" "${spacer}" "${snap}" "${out}"

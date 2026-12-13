@@ -51,7 +51,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           repository: skellyruno/skellLang
-          ref: 6792b6394eca41b069aff91c04d3cf3d97a3ae21
+          ref: c468c170e372c42679a5eb708e7c3b2f4f407b5d
           path: references/rune
           persist-credentials: false
       - uses: actions/checkout@v5

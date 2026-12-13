@@ -56,6 +56,7 @@ public:
     tresult PLUGIN_API setupProcessing(ProcessSetup& setup) override {
         if(setup.symbolicSampleSize!=kSample32||setup.maxSamplesPerBlock<=0) return kInvalidArgument;
         prepared_=false;
+        decoded_.invalidate();
         try {
             if(!engine_.prepare(setup.sampleRate,channels_,decode(load()))) return kInvalidArgument;
         } catch(const std::bad_alloc&) {return kOutOfMemory;}
@@ -65,6 +66,7 @@ public:
         return result;
     }
     tresult PLUGIN_API setActive(TBool active) override {
+        if(active) decoded_.invalidate();
         if(active&&prepared_&&!engine_.reset(decode(load()))) return kResultFalse;
         if(active&&prepared_) latency_.store(engine_.reportedLatency(),std::memory_order_relaxed);
         return AudioEffect::setActive(active);
@@ -81,7 +83,7 @@ public:
         // Validate all events, take the last value of each queue, then process once.
         if(!skellnative::vst3::processControlAutomation(data.inputParameterChanges,data.numSamples,controls,
                 [&](std::size_t i,float value){v[i]=value;},[](int32,int32){})) return kInvalidArgument;
-        const auto physical=decode(v);
+        const auto& physical=decoded_.get(v);
         if(!skellnative::snap_pilot::valid(physical)) return kInvalidArgument;
         if(data.numSamples==0) return applyIdle(v,physical);
         const auto& in=data.inputs[0];
@@ -145,6 +147,7 @@ private:
         for(std::size_t i=0;i<v.size();++i) values_[i].store(v[i],std::memory_order_relaxed);
     }
     skellnative::snap_pilot::Engine engine_;
+    DecodedControls decoded_;
     std::array<std::atomic<float>,controlCount> values_{};
     std::atomic<int> latency_{0};
     int channels_=2;

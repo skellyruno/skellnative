@@ -22,5 +22,11 @@ int main() {
         if(normalized(idx,invalid)!=normalized(idx,controls[i].initial))return 5;
     }
     if(choiceLabel(static_cast<ControlIndex>(controlCount),0)!=nullptr)return 6;
+    DecodedControls cache;
+    for(int i=0;i<2048;++i){
+        if(i%4==0){v[control_retune]=normalized(control_retune,float(i%500));v[control_amount]=normalized(control_amount,float(i%101));}
+        if(i%19==0)cache.invalidate();
+        if(!skellnative::snap_pilot::sameControls(cache.get(v),decode(v)))return 7;
+    }
     std::cout<<"PASS: Snap generated 21 controls, choice labels, five latency modes, retune quantization and invalid input fallback\n";
 }

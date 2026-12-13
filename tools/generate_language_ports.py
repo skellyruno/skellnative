@@ -39,6 +39,65 @@ def spacer_port(source):
     s=replace(s,"b.ic2 = 2.f * v2 - b.ic2;","b.ic2 = skelly_kernel_f32::sk_sp_integrate(v2,b.ic2);")
     s=replace(s,"x += b.m1 * v1;","x = skelly_kernel_f32::sk_sp_bell(x,b.m1,v1);")
     s=replace(s,"y0 = x0 + (y0 - x0) * mix; y1 = x1 + (y1 - x1) * mix;","y0 = skelly_kernel_f32::sk_sp_mix(x0,y0,mix); y1 = skelly_kernel_f32::sk_sp_mix(x1,y1,mix);")
+    # Independent detector bands use SoA state and generated four-lane arithmetic.
+    # The serial output bell chain remains scalar: its bands depend on each other.
+    s=replace(s,'#include "SpacerKernelF32.hpp"','#include "SpacerKernelF32.hpp"\n#include "SpacerKernelF32x4.hpp"')
+    s=replace(s,"float anaState[2][kBands * 4] = {}","float anaState[2][4][kBands] = {}")
+    start=s.index("  void analyse(int d, float x) {")
+    end=s.index("  float runChain",start)
+    s=s[:start]+"""  void analyse(int d, float x) {
+    namespace v = skelly_kernel_f32x4;
+    namespace f = skelly_kernel_f32;
+    x += 1.0e-25f;
+    auto& st=anaState[d];
+    float* pw=anaPow[d];
+    int i=0;
+    if constexpr (v::accelerated) {
+      const auto input=v::splat(x), gain=v::splat(1.f/kAnaQ), tiny=v::splat(1.0e-30f);
+      for(;i+4<=nb;i+=4) {
+        const auto a1=v::load(anaA1+i),a2=v::load(anaA2+i),a3=v::load(anaA3+i);
+        const auto s0=v::load(st[0]+i),s1=v::load(st[1]+i),s2=v::load(st[2]+i),s3=v::load(st[3]+i);
+        const auto d1=v::sk_sp_delta(input,s1);
+        const auto v1=v::sk_sp_v1(a1,a2,s0,d1),v2=v::sk_sp_v2(a2,a3,s0,s1,d1);
+        v::store(st[0]+i,v::sk_sp_integrate(v1,s0));
+        v::store(st[1]+i,v::sk_sp_integrate(v2,s1));
+        const auto y=v::sk_sp_scale(v1,gain),d2=v::sk_sp_delta(y,s3);
+        const auto w1=v::sk_sp_v1(a1,a2,s2,d2),w2=v::sk_sp_v2(a2,a3,s2,s3,d2);
+        v::store(st[2]+i,v::sk_sp_integrate(w1,s2));
+        v::store(st[3]+i,v::sk_sp_integrate(w2,s3));
+        v::store(pw+i,v::sk_sp_power(v::load(pw+i),v::sk_sp_scale(w1,gain),v::load(anaPowCoef+i),tiny));
+      }
+    }
+    for(;i<nb;++i) {
+      const float a1=anaA1[i],a2=anaA2[i],a3=anaA3[i];
+      const float s0=st[0][i],s1=st[1][i],s2=st[2][i],s3=st[3][i];
+      const float d1=f::sk_sp_delta(x,s1),v1=f::sk_sp_v1(a1,a2,s0,d1),v2=f::sk_sp_v2(a2,a3,s0,s1,d1);
+      st[0][i]=f::sk_sp_integrate(v1,s0);st[1][i]=f::sk_sp_integrate(v2,s1);
+      const float d2=f::sk_sp_delta(f::sk_sp_scale(v1,1.f/kAnaQ),s3);
+      const float w1=f::sk_sp_v1(a1,a2,s2,d2),w2=f::sk_sp_v2(a2,a3,s2,s3,d2);
+      st[2][i]=f::sk_sp_integrate(w1,s2);st[3][i]=f::sk_sp_integrate(w2,s3);
+      pw[i]=f::sk_sp_power(pw[i],f::sk_sp_scale(w1,1.f/kAnaQ),anaPowCoef[i],1.0e-30f);
+    }
+  }
+
+"""+s[end:]
+    # Update poles only on effective control/rate change, on the processing
+    # thread with its usual FP environment, rather than every detector tick.
+    s=replace(s,"stepSec = (float)(step / fs);","stepSec = (float)(step / fs);\n    poleStep=-1.f;")
+    s=replace(s,"const float aCoef = std::exp(-stepSec / std::max(0.001f, params.attackMs * 0.001f));\n    const float rCoef = std::exp(-stepSec / std::max(0.005f, params.releaseMs * 0.001f));\n    const float peakDecay = std::exp(-stepSec / 2.0f);", """if (poleStep != stepSec) {
+      poleStep=stepSec; poleAttack=-1.f; poleRelease=-1.f;
+      cachedPeak=std::exp(-stepSec / 2.0f);
+    }
+    if (poleAttack != params.attackMs) {
+      poleAttack=params.attackMs;
+      cachedAttack=std::exp(-stepSec / std::max(0.001f, params.attackMs * 0.001f));
+    }
+    if (poleRelease != params.releaseMs) {
+      poleRelease=params.releaseMs;
+      cachedRelease=std::exp(-stepSec / std::max(0.005f, params.releaseMs * 0.001f));
+    }
+    const float aCoef=cachedAttack,rCoef=cachedRelease,peakDecay=cachedPeak;""")
+    s=replace(s,"float stepSec = 0.f,","float poleStep=-1.f,poleAttack=-1.f,poleRelease=-1.f,cachedAttack=0.f,cachedRelease=0.f,cachedPeak=0.f;\n  float stepSec = 0.f,")
     return s
 
 def snap_port(source):
@@ -76,6 +135,7 @@ def generate(lang,spacer,snap,output):
     output.mkdir(parents=True,exist_ok=True)
     for source,target,precision in (
         ("SpacerLive.rune.skell","SpacerKernelF32.hpp","f32"),
+        ("SpacerLive.rune.skell","SpacerKernelF32x4.hpp","f32x4"),
         ("SnapAudio.rune.skell","SnapKernelF32.hpp","f32"),
         ("SnapControl.rune.skell","SnapKernelF64.hpp","f64")):
         target=output/target
@@ -85,7 +145,7 @@ def generate(lang,spacer,snap,output):
             cwd=lang,check=True,timeout=30)
     for name,data in (("ZeroLatencyEngineLang.h",sp),("SnapCoreLang.h",sn)):
         (output/name).write_text(data,encoding="utf-8",newline="\n")
-    print("PASS: exact pinned source anchors; three SkellLang DSP modules compiled")
+    print("PASS: exact pinned source anchors; three SkellLang DSP modules compiled to four headers")
 
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)

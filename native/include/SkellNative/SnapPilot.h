@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 #ifdef SKELLNATIVE_SNAP_LANG
 #include "SnapCoreLang.h"
 #else
@@ -43,6 +44,13 @@ inline bool valid(const Controls& c) noexcept {
         && std::isfinite(c.humanize) && c.humanize >= 0.f && c.humanize <= 60.f
         && std::isfinite(c.minHz) && c.minHz >= 40.f && c.minHz <= 400.f;
 }
+inline bool sameControls(const Controls& a,const Controls& b) noexcept {
+    const auto same=[](float x,float y){return std::memcmp(&x,&y,sizeof(float))==0;};
+    return a.key==b.key && a.scale==b.scale && a.notes==b.notes &&
+        a.latencyIndex==b.latencyIndex && a.mode==b.mode &&
+        same(a.refHz,b.refHz) && same(a.retuneMs,b.retuneMs) && same(a.amount,b.amount) &&
+        same(a.humanize,b.humanize) && same(a.minHz,b.minHz);
+}
 inline core::Params parameters(const Controls& c) noexcept {
     core::Params p;
     p.mask = effectiveMask(c);
@@ -60,6 +68,7 @@ public:
     // Only on the preparation thread; reference engine allocates here.
     bool prepare(double rate, int channels, const Controls& c) {
         ready_ = false;
+        controlsReady_=false;
         if (!std::isfinite(rate) || rate < 8000.0 || rate > 192000.0
             || channels < 1 || channels > 2 || !valid(c)) return false;
         core_.prepare(rate, channels);
@@ -72,13 +81,18 @@ public:
     // Exact block-boundary parameter update contract of reference processor.
     // No allocations or host calls added to the callback by this adapter.
     bool process(float* const* io, int channels, int frames, const Controls& c) noexcept {
-        if (!ready_ || channels != channels_ || frames < 0 || !valid(c)) return false;
+        if (!ready_ || channels != channels_ || frames < 0) return false;
+        const bool changed=!controlsReady_ || !sameControls(c,lastControls_);
+        if (changed && !valid(c)) return false;
         if (frames > 0) {
             if (!io) return false;
             for (int i=0; i<channels; ++i) if (!io[i]) return false;
             if(channels==2 && io[0]==io[1]) return false;
         }
-        core_.setParams(parameters(c));
+        if (changed) {
+            core_.setParams(parameters(c));
+            lastControls_=c;controlsReady_=true;
+        }
         if (frames > 0) core_.process(io, channels, frames);
         return true;
     }
@@ -86,6 +100,7 @@ public:
         if (!ready_ || !valid(c)) return false;
         core_.setParams(parameters(c));
         core_.reset();
+        controlsReady_=false;
         return true;
     }
     int reportedLatency() const noexcept { return ready_ ? core_.latencySamples() : 0; }
@@ -93,7 +108,8 @@ public:
     core::Telemetry telemetry() const { return core_.telemetry(); }
 private:
     core::Engine core_;
+    Controls lastControls_{};
     int channels_ = 0;
-    bool ready_ = false;
+    bool ready_ = false, controlsReady_=false;
 };
 } // namespace skellnative::snap_pilot

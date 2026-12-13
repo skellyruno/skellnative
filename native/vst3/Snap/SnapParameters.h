@@ -2,6 +2,7 @@
 #include <SkellNative/Controls.h>
 #include <SkellNative/SnapPilot.h>
 #include <array>
+#include <cstring>
 #include <string_view>
 
 namespace Skelly::NativeSnap {
@@ -65,6 +66,22 @@ inline Controls decode(const Values& v) noexcept {
     c.mode=static_cast<int>(p(control_mode));
     return c;
 }
+// Audio-thread-owned decoded snapshot. Compare exact float representations;
+// never alias the controller's atomics or use a hash with possible collisions.
+class DecodedControls {
+public:
+    const Controls& get(const Values& v) noexcept {
+        if(!ready_ || std::memcmp(v.data(),last_.data(),v.size()*sizeof(float))) {
+            physical_=decode(v);last_=v;ready_=true;
+        }
+        return physical_;
+    }
+    void invalidate() noexcept {ready_=false;}
+private:
+    Values last_{};
+    Controls physical_{};
+    bool ready_=false;
+};
 inline const char16_t* choiceLabel(ControlIndex i,int option) noexcept {
     if(static_cast<unsigned>(i)>=static_cast<unsigned>(controlCount) || option<0 || option>controls[i].steps) return nullptr;
     switch(i) {
