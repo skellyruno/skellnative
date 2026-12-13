@@ -111,7 +111,7 @@ if(SKELLNATIVE_SKELLLANG_SOURCE)
 endif()
 FetchContent_Declare(skelllang_compiler
   GIT_REPOSITORY https://github.com/skellyruno/skellLang.git
-  GIT_TAG f7e1db73adf3cf01cb1102c9b06be1e50bb9252e
+  GIT_TAG 3172f7639cb75ca12dd4ace9ccdd347c62973b3e
   SOURCE_SUBDIR compiler-only)
 FetchContent_MakeAvailable(skelllang_compiler)
 set(gain_controls "${CMAKE_CURRENT_BINARY_DIR}/GainControls.inc")

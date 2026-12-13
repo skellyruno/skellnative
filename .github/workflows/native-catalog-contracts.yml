@@ -27,7 +27,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           repository: skellyruno/skellLang
-          ref: f7e1db73adf3cf01cb1102c9b06be1e50bb9252e
+          ref: 3172f7639cb75ca12dd4ace9ccdd347c62973b3e
           path: references/lang
           persist-credentials: false
       - uses: actions/checkout@v5
@@ -42,10 +42,16 @@ jobs:
           ref: aac30bb854c705dec8ef1d7adbc97fe868e760ff
           path: references/smile
           persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: skellyruno/skellcore-vst-template
+          ref: a0a553f9c5f9591674e663229892117cd504ce89
+          path: references/core
+          persist-credentials: false
       - name: Build exact portable contracts and DSP pilot tests
         shell: pwsh
         run: |
-          cmake -S native -B build-catalog -DCMAKE_BUILD_TYPE=Release "-DSKELLNATIVE_CATALOG_LANG_SOURCE=$PWD/references/lang" "-DSKELLNATIVE_SNAP_SOURCE=$PWD/references/snap" "-DSKELLNATIVE_SMILE_SOURCE=$PWD/references/smile"
+          cmake -S native -B build-catalog -DCMAKE_BUILD_TYPE=Release "-DSKELLNATIVE_CATALOG_LANG_SOURCE=$PWD/references/lang" "-DSKELLNATIVE_SNAP_SOURCE=$PWD/references/snap" "-DSKELLNATIVE_SMILE_SOURCE=$PWD/references/smile" "-DSKELLNATIVE_RELIC_CORE_SOURCE=$PWD/references/core"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cmake --build build-catalog --config Release --parallel 2
           if ($LASTEXITCODE) { exit $LASTEXITCODE }

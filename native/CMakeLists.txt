@@ -129,3 +129,29 @@ if(SKELLNATIVE_BUILD_TESTS AND (SKELLNATIVE_SNAP_SOURCE OR SKELLNATIVE_SMILE_SOU
     add_test(NAME SkellSmilePilotTests COMMAND SkellSmilePilotTests)
   endif()
 endif()
+
+# Metadata-only cross-ecosystem contract. Ordinary native builds remain offline,
+# JUCE-free and independent of the optional lore/rune source checkout.
+set(SKELLNATIVE_RELIC_CORE_SOURCE "" CACHE PATH "Pinned SkellCore relic catalog checkout")
+if(SKELLNATIVE_BUILD_TESTS AND SKELLNATIVE_RELIC_CORE_SOURCE)
+  if(NOT SKELLNATIVE_CATALOG_LANG_SOURCE)
+    message(FATAL_ERROR "Relic verification requires the pinned language source")
+  endif()
+  if(NOT EXISTS "${SKELLNATIVE_RELIC_CORE_SOURCE}/SkellCore/include/SkellCore/RelicIdentity.h")
+    message(FATAL_ERROR "Relic verification requires the exact SkellCore header checkout")
+  endif()
+  find_package(Python3 3.10 REQUIRED COMPONENTS Interpreter)
+  add_executable(SkellNativeRelicContracts tests/RelicContracts.cpp)
+  target_link_libraries(SkellNativeRelicContracts PRIVATE SkellNativeDSP)
+  target_include_directories(SkellNativeRelicContracts PRIVATE
+    "${SKELLNATIVE_RELIC_CORE_SOURCE}/SkellCore/include")
+  if(MSVC)
+    target_compile_options(SkellNativeRelicContracts PRIVATE /W4 /WX)
+  else()
+    target_compile_options(SkellNativeRelicContracts PRIVATE -Wall -Wextra -Wpedantic -Werror)
+  endif()
+  add_test(NAME SkellNativeRelicContracts COMMAND SkellNativeRelicContracts)
+  add_test(NAME SkellNativeRelicSnapshot COMMAND "${Python3_EXECUTABLE}"
+    "${SKELLNATIVE_RELIC_CORE_SOURCE}/SkellCore/tools/generate_relic_registry.py"
+    --check --against "${SKELLNATIVE_CATALOG_LANG_SOURCE}/skelllang/data/skellenese_canon.json")
+endif()
