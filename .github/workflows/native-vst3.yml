@@ -171,6 +171,8 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.13'
+      - name: Test package and download integrity contracts
+        run: python -m unittest discover -s tests -v
       - name: Restore pinned public dependency sources
         uses: actions/cache@v4
         with:
@@ -184,7 +186,11 @@ jobs:
           cmake -S native/vst3 -B native/vst3/build-public -A x64 -DSKELLNATIVE_BUILD_MINI=OFF -DSKELLNATIVE_BUILD_SPACER=ON -DSKELLNATIVE_BUILD_SNAP=ON "-DSKELLNATIVE_STEINBERG_SDK=$PWD/.skell-build-deps/sdk" "-DSKELLNATIVE_SKELLLANG_SOURCE=$PWD/.skell-build-deps/lang" "-DSKELLNATIVE_SPACER_SOURCE=$PWD/.skell-build-deps/spacer" "-DSKELLNATIVE_SNAP_SOURCE=$PWD/.skell-build-deps/snap" -DFETCHCONTENT_FULLY_DISCONNECTED=ON
       - name: Compile actual public native VST3s and regression executables
         shell: pwsh
-        run: cmake --build native/vst3/build-public --target SkellNativeGain SkellSpacerNative SkellNativeControlTests SkellNativeVst3AdapterBench SpacerVst3Parity SkellSnapNative SkellSnapNativeContracts validator --config Release --parallel 2
+        run: |
+          $jobs = [Math]::Min(4,[Math]::Max(1,[Environment]::ProcessorCount))
+          Write-Host "Public build parallel jobs: $jobs"
+          cmake --build native/vst3/build-public --target SkellNativeGain SkellSpacerNative SkellNativeControlTests SkellNativeVst3AdapterBench SpacerVst3Parity SkellSnapNative SkellSnapNativeContracts validator --config Release --parallel $jobs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Run public control parity and adapter matrix
         shell: pwsh
         run: |
