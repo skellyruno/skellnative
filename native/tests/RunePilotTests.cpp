@@ -1,0 +1,44 @@
+#include <SkellNative/RuneGainPilot.h>
+#include <array>
+#include <cmath>
+#include <cstring>
+#include <limits>
+#include <iostream>
+
+using namespace skellnative;
+int main() {
+    constexpr std::size_t frames=1027;
+    std::array<float,frames> a{},b{},c{},d{};
+    std::size_t compared=0;
+    for(double rate:{44100.0,48000.0,96000.0,192000.0}) {
+        for(float gain:{0.f,.125f,.5f,1.f,1.5f,2.f,4.f,-1.f,5.f,
+                        std::numeric_limits<float>::quiet_NaN()}) {
+            for(std::size_t i=0;i<frames;++i) {
+                a[i]=static_cast<float>(.8*std::sin(6.283185307179586*440.0*double(i)/rate));
+                b[i]=-a[i]*.7f;
+            }
+            a[0]=std::numeric_limits<float>::quiet_NaN();
+            a[1]=std::numeric_limits<float>::infinity();
+            a[2]=-0.f;
+            a[3]=std::numeric_limits<float>::max();
+            a[4]=-std::numeric_limits<float>::max();
+            c=a;d=b;
+            Gain ref; rune_pilot::Gain generated;
+            ref.setLinear(gain);generated.setLinear(gain);
+            if(!ref.process({{a.data(),b.data()},2,frames})||
+               !generated.process({{c.data(),d.data()},2,frames})) return 1;
+            if(std::memcmp(a.data(),c.data(),sizeof(a))||std::memcmp(b.data(),d.data(),sizeof(b))) return 2;
+            compared+=2*frames;
+        }
+    }
+    rune_pilot::Gain g;
+    if(!g.process({{nullptr,nullptr},2,0})||g.process({{nullptr,nullptr},2,8})) return 3;
+    for(int i=0;i<=1000;++i){
+        const double mix=i/1000.0;
+        double y=-9;
+        if(!skelly_rune_rt::sk_blend(-.5,.25,mix,y)||y!=(-.5+mix*.75)) return 4;
+    }
+    double sentinel=17;
+    if(skelly_rune_rt::sk_blend(std::numeric_limits<double>::quiet_NaN(),.1,.5,sentinel)||sentinel!=17) return 5;
+    std::cout<<"PASS: "<<compared<<" bitwise Gain samples at four rates; 1001 blend cases; failure checks\n";
+}

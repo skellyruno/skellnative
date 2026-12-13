@@ -48,10 +48,16 @@ jobs:
           ref: a0a553f9c5f9591674e663229892117cd504ce89
           path: references/core
           persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: skellyruno/skellLang
+          ref: 18cc317cef70c45dadae86554e808d1072fe674a
+          path: references/rune
+          persist-credentials: false
       - name: Build exact portable contracts and DSP pilot tests
         shell: pwsh
         run: |
-          cmake -S native -B build-catalog -DCMAKE_BUILD_TYPE=Release "-DSKELLNATIVE_CATALOG_LANG_SOURCE=$PWD/references/lang" "-DSKELLNATIVE_SNAP_SOURCE=$PWD/references/snap" "-DSKELLNATIVE_SMILE_SOURCE=$PWD/references/smile" "-DSKELLNATIVE_RELIC_CORE_SOURCE=$PWD/references/core"
+          cmake -S native -B build-catalog -DCMAKE_BUILD_TYPE=Release "-DSKELLNATIVE_CATALOG_LANG_SOURCE=$PWD/references/lang" "-DSKELLNATIVE_SNAP_SOURCE=$PWD/references/snap" "-DSKELLNATIVE_SMILE_SOURCE=$PWD/references/smile" "-DSKELLNATIVE_RELIC_CORE_SOURCE=$PWD/references/core" "-DSKELLNATIVE_RUNE_SOURCE=$PWD/references/rune"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cmake --build build-catalog --config Release --parallel 2
           if ($LASTEXITCODE) { exit $LASTEXITCODE }

@@ -155,3 +155,29 @@ if(SKELLNATIVE_BUILD_TESTS AND SKELLNATIVE_RELIC_CORE_SOURCE)
     "${SKELLNATIVE_RELIC_CORE_SOURCE}/SkellCore/tools/generate_relic_registry.py"
     --check --against "${SKELLNATIVE_CATALOG_LANG_SOURCE}/skelllang/data/skellenese_canon.json")
 endif()
+
+# Opt-in generated-language DSP pilot; never changes shipping SIMD or plugin ABI.
+set(SKELLNATIVE_RUNE_SOURCE "" CACHE PATH "Pinned Rune 2 compiler checkout")
+if(SKELLNATIVE_BUILD_TESTS AND SKELLNATIVE_RUNE_SOURCE)
+  find_package(Python3 3.10 REQUIRED COMPONENTS Interpreter)
+  set(rune_gain "${CMAKE_CURRENT_BINARY_DIR}/NativeRuneGain.hpp")
+  add_custom_command(OUTPUT "${rune_gain}"
+    COMMAND "${CMAKE_COMMAND}" -E rm -f "${rune_gain}"
+    COMMAND "${Python3_EXECUTABLE}" -B -m skelllang.rune
+      "${CMAKE_CURRENT_SOURCE_DIR}/migration/NativeGain.rune.skell" "${rune_gain}" --target realtime
+    WORKING_DIRECTORY "${SKELLNATIVE_RUNE_SOURCE}"
+    DEPENDS migration/NativeGain.rune.skell
+      "${SKELLNATIVE_RUNE_SOURCE}/skelllang/rune.py"
+      "${SKELLNATIVE_RUNE_SOURCE}/skelllang/rune_parser.py"
+      "${SKELLNATIVE_RUNE_SOURCE}/skelllang/rune_ir.py"
+      "${SKELLNATIVE_RUNE_SOURCE}/skelllang/rune_realtime.py" VERBATIM)
+  add_executable(SkellNativeRunePilotTests tests/RunePilotTests.cpp "${rune_gain}")
+  target_link_libraries(SkellNativeRunePilotTests PRIVATE SkellNativeDSP)
+  target_include_directories(SkellNativeRunePilotTests PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+  if(MSVC)
+    target_compile_options(SkellNativeRunePilotTests PRIVATE /W4 /WX /EHs-c-)
+  else()
+    target_compile_options(SkellNativeRunePilotTests PRIVATE -Wall -Wextra -Wpedantic -Werror -fno-exceptions -fno-fast-math)
+  endif()
+  add_test(NAME SkellNativeRunePilotTests COMMAND SkellNativeRunePilotTests)
+endif()
