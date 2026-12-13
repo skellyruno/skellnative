@@ -20,7 +20,13 @@ int main(){
     std::array<float,N> a{},b{},x{},y{},u{},v{};
     std::uint32_t seed=0x534b454cu;
     auto next=[&](){seed=seed*1664525u+1013904223u;return seed;};
+#ifdef SKELLNATIVE_MAGIC_RUNTIME
+    Color color,split(skelly_magic_auto::Policy::scalar);
+    if(split.architecture()!=skelly_magic_auto::Architecture::scalar ||
+       (color.architecture()==skelly_magic_auto::Architecture::avx2)!=skelly_magic_auto::avx2Available())return 15;
+#else
     Color color,split;
+#endif
     std::size_t compared=0;
     for(double rate:{44100.,48000.,96000.,192000.}){
         for(unsigned j=0;j<64;++j){
@@ -58,5 +64,9 @@ int main(){
     if(!color.process({{nullptr,nullptr},2,0}))return 12;
     if(!color.process({{a.data(),nullptr},1,N}))return 13;
     for(float z:a)if(z!=reference(.25f,1,0,.5f))return 14;
+#ifdef SKELLNATIVE_MAGIC_RUNTIME
+    std::printf("PASS: %zu fused stereo samples; runtime architecture=%d, forced scalar partition parity\n",compared,int(color.architecture()));
+#else
     std::printf("PASS: %zu fused stereo samples at four rates, bitwise reference/partition parity and invalid controls; SIMD=%d\n",compared,int(skelly_magic::accelerated));
+#endif
 }

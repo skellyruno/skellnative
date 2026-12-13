@@ -51,7 +51,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           repository: skellyruno/skellLang
-          ref: cbd55da1c9b0fa7268cf868f94e45a87500993d1
+          ref: b28b95f8e13b486a01f105805c08361dd1d31c98
           path: references/rune
           persist-credentials: false
       - name: Build exact portable contracts and DSP pilot tests

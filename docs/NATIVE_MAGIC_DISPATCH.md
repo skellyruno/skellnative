@@ -1,0 +1,3 @@
+# Native Magic runtime dispatch pilot
+
+Experimental compiler pin b28b95f8e13b486a01f105805c08361dd1d31c98. The existing optional Color adapter now also has a separately built runtime-dispatched variant. Its immutable prepared function table is constructed before processing; CPU probing and ISA selection do not occur during a callback. Automatic AVX2 uses separately compiled objects, with a baseline and explicit scalar policy. The 526,848 sample test compares automatic selection with an independent scalar reference and a forced scalar adapter using different block partitions. Existing compile-time variants remain in the catalog. No production plugin, DSP, state, preset or parameter IDs changed. No physical older-CPU, DAW or independent listening qualification.

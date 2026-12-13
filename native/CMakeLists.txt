@@ -312,3 +312,20 @@ if(SKELLNATIVE_BUILD_TESTS AND SKELLNATIVE_RUNE_SOURCE)
   add_dependencies(SkellNativeMagicScalarTests SkellNativeMagicTests)
   target_compile_definitions(SkellNativeMagicScalarTests PRIVATE SKELLY_RUNE_SCALAR=1 SKELLNATIVE_DISABLE_SIMD=1)
 endif()
+
+# Runtime ISA selection is tested in a separate optional executable. Production
+# plugins continue to use their pinned, existing DSP and compiler contracts.
+if(SKELLNATIVE_BUILD_TESTS AND SKELLNATIVE_RUNE_SOURCE)
+  include("${SKELLNATIVE_RUNE_SOURCE}/cmake/SkellMagicDispatch.cmake")
+  skell_magic_library(SkellNativeMagicAuto "${SKELLNATIVE_RUNE_SOURCE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/migration/NativeMagic.rune.skell")
+  add_executable(SkellNativeMagicDispatchTests tests/MagicPilotTests.cpp)
+  target_compile_definitions(SkellNativeMagicDispatchTests PRIVATE SKELLNATIVE_MAGIC_RUNTIME=1)
+  target_link_libraries(SkellNativeMagicDispatchTests PRIVATE SkellNativeDSP SkellNativeMagicAuto)
+  if(MSVC)
+    target_compile_options(SkellNativeMagicDispatchTests PRIVATE /W4 /WX /fp:strict)
+  else()
+    target_compile_options(SkellNativeMagicDispatchTests PRIVATE -Wall -Wextra -Wpedantic -Werror -fno-exceptions -fno-fast-math -ffp-contract=off)
+  endif()
+  add_test(NAME SkellNativeMagicDispatchTests COMMAND SkellNativeMagicDispatchTests)
+endif()
