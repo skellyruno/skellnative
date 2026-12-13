@@ -299,3 +299,14 @@ if(SKELLNATIVE_BUILD_SNAP)
   add_test(NAME SkellSnapOfficialValidator COMMAND $<TARGET_FILE:validator>
     "${CMAKE_BINARY_DIR}/VST3/$<CONFIG>/Skell Snap Native DEV.vst3")
 endif()
+
+# Build the complete public test set through a single dependency graph.
+# Preserve every existing target, validator and test; do not change full builds.
+if(TARGET SkellNativeGain AND TARGET SkellSpacerNative AND TARGET SkellSnapNative
+   AND TARGET SkellNativeControlTests AND TARGET SkellNativeVst3AdapterBench
+   AND TARGET SpacerVst3Parity AND TARGET SkellSnapNativeContracts AND TARGET validator)
+  add_custom_target(SkellPublicVst3Build)
+  add_dependencies(SkellPublicVst3Build
+    SkellNativeGain SkellSpacerNative SkellSnapNative SkellNativeControlTests
+    SkellNativeVst3AdapterBench SpacerVst3Parity SkellSnapNativeContracts validator)
+endif()

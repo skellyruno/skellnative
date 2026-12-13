@@ -189,8 +189,11 @@ jobs:
         run: |
           $jobs = [Math]::Min(4,[Math]::Max(1,[Environment]::ProcessorCount))
           Write-Host "Public build parallel jobs: $jobs"
-          cmake --build native/vst3/build-public --target SkellNativeGain SkellSpacerNative SkellNativeControlTests SkellNativeVst3AdapterBench SpacerVst3Parity SkellSnapNative SkellSnapNativeContracts validator --config Release --parallel $jobs
+          $clock = [Diagnostics.Stopwatch]::StartNew()
+          cmake --build native/vst3/build-public --target SkellPublicVst3Build --config Release --parallel $jobs
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $clock.Stop()
+          "Public compile wall time: $($clock.Elapsed.TotalSeconds.ToString('F3')) seconds" >> $env:GITHUB_STEP_SUMMARY
       - name: Run public control parity and adapter matrix
         shell: pwsh
         run: |

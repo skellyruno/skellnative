@@ -59,9 +59,10 @@ int main(){
     // Recording-sized blocks, held parameters and live control changes.
     for(double rate:{44100.,48000.,96000.,192000.}){
         for(std::size_t n:{16u,32u,64u,128u}){
+          for(unsigned stride:{1u,4u}){
             float d=1.f,h=0.f,m=1.f;
             for(unsigned block=0;block<128;++block){
-                if(block%4==0){
+                if(block%stride==0){
                     d=float(next()%4001u)/1000.f;
                     h=block%8==0?-0.f:float(next()%2001u)/1000.f-1.f;
                     m=float(next()%1001u)/1000.f;
@@ -83,6 +84,7 @@ int main(){
                 if(std::memcmp(a.data(),x.data(),sizeof(a))||std::memcmp(b.data(),y.data(),sizeof(b)))return 19;
                 compared+=2*n;
             }
+          }
         }
     }
     if(!color.configure(1,0,.5f))return 8;

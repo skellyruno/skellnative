@@ -350,3 +350,18 @@ if(SKELLNATIVE_BUILD_TESTS AND SKELLNATIVE_RUNE_SOURCE)
   endforeach()
   target_compile_definitions(SkellNativeMagicPreparedScalarTests PRIVATE SKELLY_RUNE_SCALAR=1 SKELLNATIVE_DISABLE_SIMD=1)
 endif()
+
+# Prepared runtime dispatch selects the ISA before audio processing and keeps
+# the state in the selected object's translation unit. The raw runtime
+# adapter remains separate for controls changing every callback.
+if(SKELLNATIVE_BUILD_TESTS AND SKELLNATIVE_RUNE_SOURCE)
+  add_executable(SkellNativeMagicPreparedDispatchTests tests/MagicPilotTests.cpp)
+  target_compile_definitions(SkellNativeMagicPreparedDispatchTests PRIVATE SKELLNATIVE_MAGIC_RUNTIME=1 SKELLNATIVE_MAGIC_PREPARED=1)
+  target_link_libraries(SkellNativeMagicPreparedDispatchTests PRIVATE SkellNativeDSP SkellNativeMagicAuto)
+  if(MSVC)
+    target_compile_options(SkellNativeMagicPreparedDispatchTests PRIVATE /W4 /WX /fp:strict)
+  else()
+    target_compile_options(SkellNativeMagicPreparedDispatchTests PRIVATE -Wall -Wextra -Wpedantic -Werror -fno-exceptions -fno-fast-math -ffp-contract=off)
+  endif()
+  add_test(NAME SkellNativeMagicPreparedDispatchTests COMMAND SkellNativeMagicPreparedDispatchTests)
+endif()
