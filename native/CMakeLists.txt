@@ -282,3 +282,33 @@ if(SKELLNATIVE_BUILD_TESTS AND SKELLNATIVE_CATALOG_LANG_SOURCE)
   target_link_libraries(SkellSmilePortableControls PRIVATE SkellNativeDSP)
   add_test(NAME SkellSmilePortableControls COMMAND SkellSmilePortableControls)
 endif()
+
+# Magic is an opt-in generated multi-operation f32 experiment.
+if(SKELLNATIVE_BUILD_TESTS AND SKELLNATIVE_RUNE_SOURCE)
+  set(magic_header "${CMAKE_CURRENT_BINARY_DIR}/NativeMagic.hpp")
+  add_custom_command(OUTPUT "${magic_header}"
+    COMMAND "${CMAKE_COMMAND}" -E rm -f "${magic_header}"
+    COMMAND "${Python3_EXECUTABLE}" -B -m skelllang.rune
+      "${CMAKE_CURRENT_SOURCE_DIR}/migration/NativeMagic.rune.skell" "${magic_header}" --target magic-f32
+    WORKING_DIRECTORY "${SKELLNATIVE_RUNE_SOURCE}"
+    DEPENDS migration/NativeMagic.rune.skell
+      "${SKELLNATIVE_RUNE_SOURCE}/skelllang/rune.py"
+      "${SKELLNATIVE_RUNE_SOURCE}/skelllang/rune_ir.py"
+      "${SKELLNATIVE_RUNE_SOURCE}/skelllang/rune_parser.py"
+      "${SKELLNATIVE_RUNE_SOURCE}/skelllang/typed_ir.py"
+      "${SKELLNATIVE_RUNE_SOURCE}/skelllang/kult.py"
+      "${SKELLNATIVE_RUNE_SOURCE}/skelllang/rune_magic.py" VERBATIM)
+  foreach(target SkellNativeMagicTests SkellNativeMagicScalarTests)
+    add_executable(${target} tests/MagicPilotTests.cpp "${magic_header}")
+    target_include_directories(${target} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+    target_link_libraries(${target} PRIVATE SkellNativeDSP)
+    if(MSVC)
+      target_compile_options(${target} PRIVATE /W4 /WX /fp:strict)
+    else()
+      target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic -Werror -fno-exceptions -fno-fast-math -ffp-contract=off)
+    endif()
+    add_test(NAME ${target} COMMAND ${target})
+  endforeach()
+  add_dependencies(SkellNativeMagicScalarTests SkellNativeMagicTests)
+  target_compile_definitions(SkellNativeMagicScalarTests PRIVATE SKELLY_RUNE_SCALAR=1 SKELLNATIVE_DISABLE_SIMD=1)
+endif()
