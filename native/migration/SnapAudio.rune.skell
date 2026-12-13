@@ -1,0 +1,23 @@
+skelly rune 2
+
+skell function sn_weight with a as number, b as number, c as number, d as number, e as number, factor as number yields number
+    skell return a * b * c * d * e * factor
+skell end
+
+skell function sn_sum3 with w0 as number, x0 as number, w1 as number, x1 as number, w2 as number, x2 as number yields number
+    skell return w0 * x0 + w1 * x1 + w2 * x2
+skell end
+
+skell function sn_sum_more with prefix as number, w3 as number, x3 as number, w4 as number, x4 as number, w5 as number, x5 as number yields number
+    skell return prefix + w3 * x3 + w4 * x4 + w5 * x5
+skell end
+
+skell function sn_fade with a as number, b as number, g as number yields number
+    skell return a + (b - a) * g
+skell end
+
+reveal sn_weight
+reveal sn_sum3
+reveal sn_sum_more
+reveal sn_fade
+awaken

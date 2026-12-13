@@ -2,9 +2,18 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#ifdef SKELLNATIVE_SNAP_LANG
+#include "SnapCoreLang.h"
+#else
 #include "SnapCore.h" // Hash-verified extracted source, no JUCE dependency.
+#endif
 
 namespace skellnative::snap_pilot {
+#ifdef SKELLNATIVE_SNAP_LANG
+namespace core = snap_lang;
+#else
+namespace core = snap;
+#endif
 
 // Physical values from the approved JUCE processor. These are not normalized
 // VST3 values. The future controller must preserve JUCE parameter mappings.
@@ -34,8 +43,8 @@ inline bool valid(const Controls& c) noexcept {
         && std::isfinite(c.humanize) && c.humanize >= 0.f && c.humanize <= 60.f
         && std::isfinite(c.minHz) && c.minHz >= 40.f && c.minHz <= 400.f;
 }
-inline snap::Params parameters(const Controls& c) noexcept {
-    snap::Params p;
+inline core::Params parameters(const Controls& c) noexcept {
+    core::Params p;
     p.mask = effectiveMask(c);
     p.refHz = c.refHz;
     p.retuneMs = c.retuneMs;
@@ -81,9 +90,9 @@ public:
     }
     int reportedLatency() const noexcept { return ready_ ? core_.latencySamples() : 0; }
     int actualDelay() const noexcept { return ready_ ? core_.actualDelaySamples() : 0; }
-    snap::Telemetry telemetry() const { return core_.telemetry(); }
+    core::Telemetry telemetry() const { return core_.telemetry(); }
 private:
-    snap::Engine core_;
+    core::Engine core_;
     int channels_ = 0;
     bool ready_ = false;
 };

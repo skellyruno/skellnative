@@ -1,0 +1,94 @@
+"""Generate opt-in hybrid DSP ports from exact upstream reference source.
+
+The reference repositories remain untouched. Only named arithmetic regions
+are replaced by generated functions; all other original DSP remains C++.
+"""
+import argparse
+import hashlib
+from pathlib import Path
+import subprocess
+import sys
+from tools.recover_snap_core import recover
+
+SPACER_BLOB="73a7364fbd87d60858d658ecef5e300b6e637a95"
+def replace(source,old,new):
+    if source.count(old)!=1:
+        raise ValueError("reference migration anchor changed: "+old[:100])
+    return source.replace(old,new,1)
+
+def spacer_port(source):
+    s=source.decode("utf-8")
+    s=replace(s,'#include "SpacerDSP.h"','#include "SpacerDSP.h"\n#include "SpacerKernelF32.hpp"')
+    s=replace(s,"class ZeroLatencyEngine {","class ZeroLatencyEngineLang {")
+    s=replace(s,"ZeroLatencyEngine() {","ZeroLatencyEngineLang() {")
+    s=replace(s,"float v3 = x - c[1];","float v3 = skelly_kernel_f32::sk_sp_delta(x,c[1]);")
+    s=replace(s,"float v1 = a1 * c[0] + a2 * v3;","float v1 = skelly_kernel_f32::sk_sp_v1(a1,a2,c[0],v3);")
+    s=replace(s,"float v2 = c[1] + a2 * c[0] + a3 * v3;","float v2 = skelly_kernel_f32::sk_sp_v2(a2,a3,c[0],c[1],v3);")
+    s=replace(s,"c[0] = 2.f * v1 - c[0]; c[1] = 2.f * v2 - c[1];","c[0] = skelly_kernel_f32::sk_sp_integrate(v1,c[0]); c[1] = skelly_kernel_f32::sk_sp_integrate(v2,c[1]);")
+    s=replace(s,"const float y = v1 * (1.f / kAnaQ);","const float y = skelly_kernel_f32::sk_sp_scale(v1,1.f/kAnaQ);")
+    s=replace(s,"v3 = y - c[3];","v3 = skelly_kernel_f32::sk_sp_delta(y,c[3]);")
+    s=replace(s,"v1 = a1 * c[2] + a2 * v3;","v1 = skelly_kernel_f32::sk_sp_v1(a1,a2,c[2],v3);")
+    s=replace(s,"v2 = c[3] + a2 * c[2] + a3 * v3;","v2 = skelly_kernel_f32::sk_sp_v2(a2,a3,c[2],c[3],v3);")
+    s=replace(s,"c[2] = 2.f * v1 - c[2]; c[3] = 2.f * v2 - c[3];","c[2] = skelly_kernel_f32::sk_sp_integrate(v1,c[2]); c[3] = skelly_kernel_f32::sk_sp_integrate(v2,c[3]);")
+    s=replace(s,"const float z = v1 * (1.f / kAnaQ);","const float z = skelly_kernel_f32::sk_sp_scale(v1,1.f/kAnaQ);")
+    s=replace(s,"pw[i] += (z * z - pw[i]) * anaPowCoef[i] + 1.0e-30f;","pw[i] = skelly_kernel_f32::sk_sp_power(pw[i],z,anaPowCoef[i],1.0e-30f);")
+    s=replace(s,"const float v3 = x - b.ic2;","const float v3 = skelly_kernel_f32::sk_sp_delta(x,b.ic2);")
+    s=replace(s,"const float v1 = b.a1 * b.ic1 + b.a2 * v3;","const float v1 = skelly_kernel_f32::sk_sp_v1(b.a1,b.a2,b.ic1,v3);")
+    s=replace(s,"const float v2 = b.ic2 + b.a2 * b.ic1 + b.a3 * v3;","const float v2 = skelly_kernel_f32::sk_sp_v2(b.a2,b.a3,b.ic1,b.ic2,v3);")
+    s=replace(s,"b.ic1 = 2.f * v1 - b.ic1;","b.ic1 = skelly_kernel_f32::sk_sp_integrate(v1,b.ic1);")
+    s=replace(s,"b.ic2 = 2.f * v2 - b.ic2;","b.ic2 = skelly_kernel_f32::sk_sp_integrate(v2,b.ic2);")
+    s=replace(s,"x += b.m1 * v1;","x = skelly_kernel_f32::sk_sp_bell(x,b.m1,v1);")
+    s=replace(s,"y0 = x0 + (y0 - x0) * mix; y1 = x1 + (y1 - x1) * mix;","y0 = skelly_kernel_f32::sk_sp_mix(x0,y0,mix); y1 = skelly_kernel_f32::sk_sp_mix(x1,y1,mix);")
+    return s
+
+def snap_port(source):
+    s=source.decode("utf-8")
+    s=replace(s,"namespace snap {",'#include "SnapKernelF32.hpp"\n#include "SnapKernelF64.hpp"\nnamespace snap_lang {')
+    s=s.replace("snap::","snap_lang::").replace("// namespace snap","// namespace snap_lang")
+    for name,terms in (
+        ("w0",("B","C","D","E","F","(-1.f / 120.f)")),
+        ("w1",("A","C","D","E","F","(1.f / 24.f)")),
+        ("w2",("A","B","D","E","F","(-1.f / 12.f)")),
+        ("w3",("A","B","C","E","F","(1.f / 12.f)")),
+        ("w4",("A","B","C","D","F","(-1.f / 24.f)")),
+        ("w5",("A","B","C","D","E","(1.f / 120.f)"))):
+        s=replace(s,"const float "+name+" = "+" * ".join(terms)+";",
+                     "const float "+name+" = skelly_kernel_f32::sk_sn_weight("+",".join(terms)+");")
+    s=replace(s,"return w0 * r[(u - 2) & mask_] + w1 * r[(u - 1) & mask_] + w2 * r[u & mask_] +\n               w3 * r[(u + 1) & mask_] + w4 * r[(u + 2) & mask_] + w5 * r[(u + 3) & mask_];",
+        "const float first = skelly_kernel_f32::sk_sn_sum3(w0,r[(u - 2) & mask_],w1,r[(u - 1) & mask_],w2,r[u & mask_]);\n        return skelly_kernel_f32::sk_sn_sum_more(first,w3,r[(u + 1) & mask_],w4,r[(u + 2) & mask_],w5,r[(u + 3) & mask_]);")
+    s=replace(s,"y = a + (b - a) * float(g);","y = skelly_kernel_f32::sk_sn_fade(a,b,float(g));")
+    s=replace(s,"const double x = mono_[wi], y = hb0_ * x + hs1_;","const double x = mono_[wi], y = skelly_kernel_f64::sk_sn_biquad_out(hb0_,x,hs1_);")
+    s=replace(s,"hs1_ = hb1_ * x - ha1_ * y + hs2_; hs2_ = hb2_ * x - ha2_ * y;","hs1_ = skelly_kernel_f64::sk_sn_biquad_s1(hb1_,x,ha1_,y,hs2_); hs2_ = skelly_kernel_f64::sk_sn_biquad_s2(hb2_,x,ha2_,y);")
+    s=replace(s,"slope_ += 0.35 * (sl - slope_);","slope_ = skelly_kernel_f64::sk_sn_advance(slope_,sl,0.35);")
+    s=replace(s,"sm_ = (lg + e) + crystalAlpha_ * (sm_ - (lg + e));","sm_ = skelly_kernel_f64::sk_sn_pole(lg+e,sm_,crystalAlpha_);")
+    s=replace(s,"eSm_ += alpha_ * (e - eSm_);","eSm_ = skelly_kernel_f64::sk_sn_advance(eSm_,e,alpha_);")
+    s=replace(s,"eSm_ += unvAlpha_ * (0.0 - eSm_);","eSm_ = skelly_kernel_f64::sk_sn_advance(eSm_,0.0,unvAlpha_);")
+    s=replace(s,"r_ += rCoef_ * (rTarget_ - r_);","r_ = skelly_kernel_f64::sk_sn_advance(r_,rTarget_,rCoef_);")
+    return s
+
+def generate(lang,spacer,snap,output):
+    root=Path(__file__).resolve().parents[1]
+    original=(spacer/"Source/ZeroLatencyEngine.h").read_bytes().replace(b"\r\n",b"\n")
+    if hashlib.sha1(b"blob "+str(len(original)).encode()+b"\0"+original).hexdigest()!=SPACER_BLOB:
+        raise ValueError("Spacer Live reference does not match pinned source blob")
+    sp=spacer_port(original)
+    sn=snap_port(recover(snap,"baseline"))
+    output.mkdir(parents=True,exist_ok=True)
+    for source,target,precision in (
+        ("SpacerLive.rune.skell","SpacerKernelF32.hpp","f32"),
+        ("SnapAudio.rune.skell","SnapKernelF32.hpp","f32"),
+        ("SnapControl.rune.skell","SnapKernelF64.hpp","f64")):
+        target=output/target
+        if target.exists():target.unlink()
+        subprocess.run([sys.executable,"-B","-m","skelllang.rune",
+            str(root/"native/migration"/source),str(target),"--target","kernel-"+precision],
+            cwd=lang,check=True,timeout=30)
+    for name,data in (("ZeroLatencyEngineLang.h",sp),("SnapCoreLang.h",sn)):
+        (output/name).write_text(data,encoding="utf-8",newline="\n")
+    print("PASS: exact pinned source anchors; three SkellLang DSP modules compiled")
+
+if __name__=="__main__":
+    p=argparse.ArgumentParser(description=__doc__)
+    for name in ("lang","spacer","snap","output"):p.add_argument(name,type=Path)
+    a=p.parse_args()
+    generate(*(getattr(a,k).resolve() for k in ("lang","spacer","snap","output")))

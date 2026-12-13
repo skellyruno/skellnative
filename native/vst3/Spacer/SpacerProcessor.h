@@ -2,7 +2,11 @@
 
 #include "Parameters.h"
 #include <SkellNative/PluginApi.h>
+#ifdef SKELLNATIVE_SPACER_LANG
+#include "ZeroLatencyEngineLang.h"
+#else
 #include "ZeroLatencyEngine.h"
+#endif
 
 namespace Skelly::NativeSpacer {
 
@@ -77,7 +81,11 @@ public:
 private:
     Values values_ = defaults();
     skell::SpacerEngine studio_;
+#ifdef SKELLNATIVE_SPACER_LANG
+    skell::ZeroLatencyEngineLang live_;
+#else
     skell::ZeroLatencyEngine live_;
+#endif
     bool liveActive_ = true;
     bool smoothAtConstructionDefault_ = true;
 };

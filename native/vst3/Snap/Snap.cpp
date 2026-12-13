@@ -16,8 +16,15 @@
 namespace Skelly::NativeSnap {
 using namespace Steinberg;
 using namespace Steinberg::Vst;
+#ifdef SKELLNATIVE_SNAP_LANG
+static DECLARE_UID(kProcessor, 0x4E57B3CD,0x632B4C8F,0xB2D91378,0x5A02EF66);
+static DECLARE_UID(kController, 0xE85D097C,0xAE134F62,0xAC745FB2,0x9036D128);
+#define SKELL_SNAP_DEV_NAME "Skell Snap Lang DEV"
+#else
 static DECLARE_UID(kProcessor, 0x8623DB78,0xA9D7423F,0x9F25D7D6,0x08C92C14);
 static DECLARE_UID(kController, 0xC5A7FBE6,0x5537491A,0xB6812F16,0xE47BD90C);
+#define SKELL_SNAP_DEV_NAME "Skell Snap Native DEV"
+#endif
 constexpr char product[] = "audio.skell.snap.native.dev";
 static_assert(std::atomic<float>::is_always_lock_free);
 static_assert(std::atomic<int>::is_always_lock_free);
@@ -211,7 +218,7 @@ using namespace Steinberg;
 using namespace Steinberg::Vst;
 BEGIN_FACTORY_DEF("Skell Audio","https://skellyr.uno","info@skellyr.uno",2)
 DEF_CLASS(Skelly::NativeSnap::kProcessor,PClassInfo::kManyInstances,kVstAudioEffectClass,
-    "Skell Snap Native DEV",Vst::kDistributable,"Fx|Pitch Shift","0.1.0",kVstVersionString,Skelly::NativeSnap::createProcessor,nullptr)
+    SKELL_SNAP_DEV_NAME,Vst::kDistributable,"Fx|Pitch Shift","0.1.0",kVstVersionString,Skelly::NativeSnap::createProcessor,nullptr)
 DEF_CLASS(Skelly::NativeSnap::kController,PClassInfo::kManyInstances,kVstComponentControllerClass,
-    "Skell Snap Native DEV Edit",0,"","0.1.0",kVstVersionString,Skelly::NativeSnap::createController,nullptr)
+    SKELL_SNAP_DEV_NAME " Edit",0,"","0.1.0",kVstVersionString,Skelly::NativeSnap::createController,nullptr)
 END_FACTORY

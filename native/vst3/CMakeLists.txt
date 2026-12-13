@@ -5,7 +5,8 @@ if(NOT WIN32 OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
   message(FATAL_ERROR "SkellNative direct VST3 prototype targets Windows x64 only")
 endif()
 
-option(SKELLNATIVE_BUILD_MINI "Build the Skell Mini Native DEV pilot" OFF)
+option(SKELLNATIVE_BUILD_MINI "Build the Skell Mini Native DEV pilot (local source only)" OFF)
+set(SKELLNATIVE_MINI_SOURCE "" CACHE PATH "Authorized local exact Mini source checkout; never fetched")
 
 # Pin the MIT-licensed official Steinberg 3.8.1 SDK with its submodules.
 # Existing local SDK source avoids network on subsequent builds.
@@ -197,12 +198,15 @@ if(SKELLNATIVE_BUILD_SPACER OR SKELLNATIVE_BUILD_MINI)
   target_link_libraries(SpacerVst3Parity PRIVATE sdk_hosting user32 gdi32)
 endif()
 if(SKELLNATIVE_BUILD_MINI)
-  include(FetchContent)
-  FetchContent_Declare(skellmini_reference
-    GIT_REPOSITORY https://github.com/skellyruno/skelltune-mini.git
-    GIT_TAG 6a1c0267967cab696f8d3b3371e9c40a4ed75a78
-    SOURCE_SUBDIR native-headers-only)
-  FetchContent_MakeAvailable(skellmini_reference)
+  if(NOT EXISTS "${SKELLNATIVE_MINI_SOURCE}/dsp/RealtimeTuner.hpp")
+    message(FATAL_ERROR "Mini requires an authorized local engine checkout; no private Git clone is performed")
+  endif()
+  find_package(Git REQUIRED)
+  execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${SKELLNATIVE_MINI_SOURCE}" rev-parse HEAD
+    OUTPUT_VARIABLE mini_head OUTPUT_STRIP_TRAILING_WHITESPACE RESULT_VARIABLE mini_status)
+  if(NOT mini_status EQUAL 0 OR NOT mini_head STREQUAL "6a1c0267967cab696f8d3b3371e9c40a4ed75a78")
+    message(FATAL_ERROR "Mini local engine must match the exact reference checkpoint")
+  endif()
   set(mini_controls "${CMAKE_CURRENT_BINARY_DIR}/MiniControls.inc")
   add_custom_command(OUTPUT "${mini_controls}"
     COMMAND "${CMAKE_COMMAND}" -E rm -f "${mini_controls}"
@@ -226,7 +230,7 @@ if(SKELLNATIVE_BUILD_MINI)
   add_test(NAME SkellMiniBinaryAudio COMMAND $<TARGET_FILE:SpacerVst3Parity> --mini
     "${CMAKE_BINARY_DIR}/VST3/$<CONFIG>/Skell Mini Native DEV.vst3")
   target_include_directories(SkellMiniNative PRIVATE
-    "${skellmini_reference_SOURCE_DIR}/dsp" "${CMAKE_CURRENT_BINARY_DIR}")
+    "${SKELLNATIVE_MINI_SOURCE}/dsp" "${CMAKE_CURRENT_BINARY_DIR}")
   target_link_libraries(SkellMiniNative PRIVATE sdk SkellNativeDSP SkellDrawControls user32 gdi32)
   add_custom_command(TARGET SkellMiniNative POST_BUILD
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_LIST_DIR}/../../tools/normalize_moduleinfo.py"
@@ -309,4 +313,47 @@ if(TARGET SkellNativeGain AND TARGET SkellSpacerNative AND TARGET SkellSnapNativ
   add_dependencies(SkellPublicVst3Build
     SkellNativeGain SkellSpacerNative SkellSnapNative SkellNativeControlTests
     SkellNativeVst3AdapterBench SpacerVst3Parity SkellSnapNativeContracts validator)
+endif()
+
+# Third, separate hybrid language variants: generated arithmetic + existing host.
+set(SKELLNATIVE_PORT_LANG_SOURCE "" CACHE PATH "Pinned SkellLang ordered-kernel compiler checkout")
+if(SKELLNATIVE_PORT_LANG_SOURCE)
+  if(NOT SKELLNATIVE_BUILD_SPACER OR NOT SKELLNATIVE_BUILD_SNAP)
+    message(FATAL_ERROR "Language ports require both pinned public reference checkouts")
+  endif()
+  get_filename_component(SKELL_PORT_REPO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
+  include("${SKELL_PORT_REPO_ROOT}/cmake/SkellLanguagePorts.cmake")
+  skell_language_ports(SkellLanguagePortsGenerated "${SKELLNATIVE_PORT_LANG_SOURCE}" "${SKELLNATIVE_SPACER_SOURCE}" "${SKELLNATIVE_SNAP_SOURCE}")
+  set(saved_run_validator "${SMTG_RUN_VST_VALIDATOR}")
+  set(SMTG_RUN_VST_VALIDATOR OFF)
+  smtg_add_vst3plugin(SkellSpacerLang PACKAGE_NAME "Skell Spacer Lang DEV"
+    Spacer/Factory.cpp Spacer/VstProcessor.cpp Spacer/VstController.cpp Spacer/Editor.cpp)
+  smtg_add_vst3plugin(SkellSnapLang PACKAGE_NAME "Skell Snap Lang DEV" Snap/Snap.cpp)
+  set(SMTG_RUN_VST_VALIDATOR "${saved_run_validator}")
+  target_compile_definitions(SkellSpacerLang PRIVATE SKELLNATIVE_SPACER_LANG=1)
+  target_compile_definitions(SkellSnapLang PRIVATE SKELLNATIVE_SNAP_LANG=1)
+  add_dependencies(SkellSpacerLang SkellLanguagePortsGenerated SkellNativeSpacerControls validator)
+  add_dependencies(SkellSnapLang SkellLanguagePortsGenerated SkellSnapGenerated validator)
+  target_include_directories(SkellSpacerLang PRIVATE "${SKELL_LANGUAGE_PORT_DIR}" "${SKELLNATIVE_SPACER_SOURCE}/Source" "${CMAKE_CURRENT_BINARY_DIR}")
+  target_include_directories(SkellSnapLang PRIVATE "${SKELL_LANGUAGE_PORT_DIR}" "${CMAKE_CURRENT_BINARY_DIR}")
+  target_link_libraries(SkellSpacerLang PRIVATE sdk SkellNativeDSP SkellDrawControls user32 gdi32)
+  target_link_libraries(SkellSnapLang PRIVATE sdk SkellNativeDSP)
+  foreach(target SkellSpacerLang SkellSnapLang)
+    target_compile_features(${target} PRIVATE cxx_std_17)
+    if(MSVC)
+      target_compile_options(${target} PRIVATE /fp:strict)
+    endif()
+  endforeach()
+  foreach(target SkellSpacerLang SkellSnapLang)
+    if(target STREQUAL "SkellSpacerLang")
+      set(product "Skell Spacer Lang DEV")
+    else()
+      set(product "Skell Snap Lang DEV")
+    endif()
+    add_custom_command(TARGET ${target} POST_BUILD
+      COMMAND "${Python3_EXECUTABLE}" "${SKELL_PORT_REPO_ROOT}/tools/normalize_moduleinfo.py"
+        "${CMAKE_BINARY_DIR}/VST3/$<CONFIG>" --product "${product}" VERBATIM)
+    add_test(NAME ${target}OfficialValidator COMMAND $<TARGET_FILE:validator> "${CMAKE_BINARY_DIR}/VST3/$<CONFIG>/${product}.vst3")
+  endforeach()
+  add_dependencies(SkellPublicVst3Build SkellSpacerLang SkellSnapLang)
 endif()

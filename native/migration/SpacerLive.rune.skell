@@ -1,0 +1,43 @@
+skelly rune 2
+
+skell function sp_delta with x as number, state as number yields number
+    skell return x - state
+skell end
+
+skell function sp_v1 with a1 as number, a2 as number, state as number, v3 as number yields number
+    skell return a1 * state + a2 * v3
+skell end
+
+skell function sp_v2 with a2 as number, a3 as number, state1 as number, state2 as number, v3 as number yields number
+    skell return state2 + a2 * state1 + a3 * v3
+skell end
+
+skell function sp_integrate with v as number, state as number yields number
+    skell return 2.0 * v - state
+skell end
+
+skell function sp_scale with v as number, g as number yields number
+    skell return v * g
+skell end
+
+skell function sp_power with p as number, z as number, coef as number, tiny as number yields number
+    skell return p + ((z * z - p) * coef + tiny)
+skell end
+
+skell function sp_bell with x as number, m as number, v as number yields number
+    skell return x + m * v
+skell end
+
+skell function sp_mix with dry as number, wet as number, mix as number yields number
+    skell return dry + (wet - dry) * mix
+skell end
+
+reveal sp_delta
+reveal sp_v1
+reveal sp_v2
+reveal sp_integrate
+reveal sp_scale
+reveal sp_power
+reveal sp_bell
+reveal sp_mix
+awaken
