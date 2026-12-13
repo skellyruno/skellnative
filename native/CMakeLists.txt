@@ -226,3 +226,48 @@ if(SKELLNATIVE_BUILD_TESTS AND SKELLNATIVE_SMILE_SOURCE AND SKELLNATIVE_CATALOG_
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_smile_reference_controls.py"
     "${SKELLNATIVE_SMILE_SOURCE}" "${CMAKE_CURRENT_SOURCE_DIR}/vst3/migration/Smile.talk.skell")
 endif()
+
+# Stateful compiler output is a separate experimental DSP test, not a new plugin.
+if(SKELLNATIVE_BUILD_TESTS AND SKELLNATIVE_RUNE_SOURCE)
+  set(signal2 "${CMAKE_CURRENT_BINARY_DIR}/NativeEcho2.hpp")
+  add_custom_command(OUTPUT "${signal2}"
+    COMMAND "${CMAKE_COMMAND}" -E rm -f "${signal2}"
+    COMMAND "${Python3_EXECUTABLE}" -B -m skelllang.signal2
+      "${SKELLNATIVE_RUNE_SOURCE}/examples/Echo2.signal.skell"
+      "${SKELLNATIVE_RUNE_SOURCE}/examples/Echo2.controls.skell" "${signal2}"
+    WORKING_DIRECTORY "${SKELLNATIVE_RUNE_SOURCE}"
+    DEPENDS "${SKELLNATIVE_RUNE_SOURCE}/skelllang/signal2.py"
+      "${SKELLNATIVE_RUNE_SOURCE}/skelllang/talk.py"
+      "${SKELLNATIVE_RUNE_SOURCE}/skelllang/native_controls.py"
+      "${SKELLNATIVE_RUNE_SOURCE}/examples/Echo2.signal.skell"
+      "${SKELLNATIVE_RUNE_SOURCE}/examples/Echo2.controls.skell" VERBATIM)
+  add_executable(SkellNativeSignal2Tests tests/Signal2PilotTests.cpp "${signal2}")
+  target_include_directories(SkellNativeSignal2Tests PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+  target_link_libraries(SkellNativeSignal2Tests PRIVATE SkellNativeDSP)
+  if(MSVC)
+    target_compile_options(SkellNativeSignal2Tests PRIVATE /W4 /WX /fp:strict)
+  else()
+    target_compile_options(SkellNativeSignal2Tests PRIVATE -Wall -Wextra -Wpedantic -Werror -fno-exceptions -fno-fast-math -ffp-contract=off)
+  endif()
+  add_test(NAME SkellNativeSignal2Tests COMMAND SkellNativeSignal2Tests)
+  add_executable(SkellNativeRuneBenchmark tests/RuneBenchmark.cpp "${rune_gain}" "${rune_vector}")
+  add_dependencies(SkellNativeRuneBenchmark SkellNativeRunePilotTests)
+  target_include_directories(SkellNativeRuneBenchmark PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+  target_link_libraries(SkellNativeRuneBenchmark PRIVATE SkellNativeDSP)
+  add_test(NAME SkellNativeRuneBenchmark COMMAND SkellNativeRuneBenchmark)
+endif()
+if(SKELLNATIVE_BUILD_TESTS AND SKELLNATIVE_CATALOG_LANG_SOURCE)
+  set(smile_controls "${CMAKE_CURRENT_BINARY_DIR}/SmileControls.inc")
+  add_custom_command(OUTPUT "${smile_controls}"
+    COMMAND "${CMAKE_COMMAND}" -E rm -f "${smile_controls}"
+    COMMAND "${Python3_EXECUTABLE}" -B -m skelllang.talk
+      "${CMAKE_CURRENT_SOURCE_DIR}/vst3/migration/Smile.talk.skell" "${smile_controls}"
+      --against "${CMAKE_CURRENT_SOURCE_DIR}/vst3/migration/Smile.skell"
+    WORKING_DIRECTORY "${SKELLNATIVE_CATALOG_LANG_SOURCE}"
+    DEPENDS vst3/migration/Smile.talk.skell vst3/migration/Smile.skell
+      "${SKELLNATIVE_CATALOG_LANG_SOURCE}/skelllang/talk.py" VERBATIM)
+  add_executable(SkellSmilePortableControls tests/SmileControlTests.cpp "${smile_controls}")
+  target_include_directories(SkellSmilePortableControls PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+  target_link_libraries(SkellSmilePortableControls PRIVATE SkellNativeDSP)
+  add_test(NAME SkellSmilePortableControls COMMAND SkellSmilePortableControls)
+endif()

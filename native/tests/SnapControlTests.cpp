@@ -1,5 +1,6 @@
 #include "../vst3/Snap/SnapParameters.h"
 #include <iostream>
+#include <limits>
 using namespace Skelly::NativeSnap;
 int main() {
     auto v=defaults();
@@ -15,5 +16,11 @@ int main() {
         float value=float(i)*0.1f;
         if(std::abs(plain(control_retune,normalized(control_retune,value))-value)>0.0001f) return 4;
     }
-    std::cout<<"PASS: Snap generated 21 controls, choice labels, five latency modes, retune quantization\n";
+    const auto invalid=std::numeric_limits<float>::quiet_NaN();
+    for(int i=0;i<controlCount;++i){
+        const auto idx=static_cast<ControlIndex>(i);
+        if(normalized(idx,invalid)!=normalized(idx,controls[i].initial))return 5;
+    }
+    if(choiceLabel(static_cast<ControlIndex>(controlCount),0)!=nullptr)return 6;
+    std::cout<<"PASS: Snap generated 21 controls, choice labels, five latency modes, retune quantization and invalid input fallback\n";
 }

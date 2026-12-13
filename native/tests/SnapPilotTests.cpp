@@ -57,5 +57,41 @@ int main() {
     if(effectiveMask(c)!=0x20) return 8;
     Engine e;
     if(e.prepare(0,2,c) || e.process(nullptr,2,1,c)) return 9;
-    std::cout << cases << " exact reference/core adapter cases passed\n";
+    // Parameter-only callbacks and live automation, including every latency
+    // mode, scale, mode and explicit reset. Compare to the exact pinned core.
+    for(double sr:{44100.,48000.,96000.,192000.}) {
+        Controls p;
+        Engine live;
+        snap::Engine ref;
+        if(!live.prepare(sr,2,p))return 10;
+        ref.prepare(sr,2);ref.setParams(parameters(p));ref.reset();
+        std::array<float,257> left{},right{},a{},b{};
+        for(int block=0;block<128;++block){
+            p.latencyIndex=block%5;p.mode=(block/5)%2;p.key=block%12;p.scale=block%6;
+            p.retuneMs=float(block%50);p.amount=float(block%101);
+            p.humanize=float(block%61);p.minHz=40.f+float(block%361);
+            if(!live.process(nullptr,2,0,p))return 11;
+            ref.setParams(parameters(p));
+            if(live.reportedLatency()!=ref.latencySamples()||live.actualDelay()!=ref.actualDelaySamples())return 12;
+            if(block%19==0){
+                if(!live.reset(p))return 13;
+                ref.reset();
+            }
+            for(std::size_t i=0;i<left.size();++i){
+                const double t=double(block*257)+double(i);
+                left[i]=float(.2*std::sin(6.283185307179586*213.*t/sr));
+                right[i]=float(.1*std::cos(6.283185307179586*277.*t/sr));
+            }
+            a=left;b=right;
+            float* bad[]{left.data(),left.data()};
+            if(live.process(bad,2,257,p)||left!=a)return 14;
+            float* x[]{left.data(),right.data()};float* y[]{a.data(),b.data()};
+            if(!live.process(x,2,257,p))return 15;
+            ref.setParams(parameters(p));ref.process(y,2,257);
+            if(std::memcmp(left.data(),a.data(),sizeof(a))||std::memcmp(right.data(),b.data(),sizeof(b)))return 16;
+            for(float v:left)if(!std::isfinite(v))return 17;
+            for(float v:right)if(!std::isfinite(v))return 18;
+        }
+    }
+    std::cout << cases << " exact reference/core adapter cases and 512 automated stereo blocks passed\n";
 }

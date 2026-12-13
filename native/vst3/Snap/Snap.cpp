@@ -76,15 +76,16 @@ public:
                 [&](std::size_t i,float value){v[i]=value;},[](int32,int32){})) return kInvalidArgument;
         const auto physical=decode(v);
         if(!skellnative::snap_pilot::valid(physical)) return kInvalidArgument;
-        if(data.numSamples==0) {store(v); return kResultOk;}
+        if(data.numSamples==0) return applyIdle(v,physical);
         const auto& in=data.inputs[0];
         auto& out=data.outputs[0];
-        if(in.numChannels==0&&out.numChannels==0) {store(v);return kResultOk;}
+        if(in.numChannels==0&&out.numChannels==0) return applyIdle(v,physical);
         if(in.numChannels!=channels_||out.numChannels!=channels_||!out.channelBuffers32) return kInvalidArgument;
         for(int i=0;i<channels_;++i) {
             if(!out.channelBuffers32[i]) return kInvalidArgument;
             if(!(in.silenceFlags&(uint64{1}<<i))&&(!in.channelBuffers32||!in.channelBuffers32[i])) return kInvalidArgument;
         }
+        if(channels_==2&&out.channelBuffers32[0]==out.channelBuffers32[1]) return kInvalidArgument;
         store(v);
         for(int i=0;i<channels_;++i) {
             auto* dest=out.channelBuffers32[i];
@@ -117,6 +118,17 @@ public:
         store(*restored);return kResultOk;
     }
 private:
+    // Parameter-only process calls occur even when audio buses are inactive.
+    // Update the prepared DSP snapshot on the processing thread, not the UI.
+    // Host restart notification remains a distinct controller-thread task.
+    tresult applyIdle(const Values& v,const Controls& physical) noexcept {
+        if(prepared_) {
+            if(!engine_.process(nullptr,channels_,0,physical)) return kResultFalse;
+            latency_.store(engine_.reportedLatency(),std::memory_order_relaxed);
+        }
+        store(v);
+        return kResultOk;
+    }
     Values load() const noexcept {
         Values v{};
         for(std::size_t i=0;i<v.size();++i) v[i]=values_[i].load(std::memory_order_relaxed);

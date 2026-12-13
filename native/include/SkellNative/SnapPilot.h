@@ -67,6 +67,7 @@ public:
         if (frames > 0) {
             if (!io) return false;
             for (int i=0; i<channels; ++i) if (!io[i]) return false;
+            if(channels==2 && io[0]==io[1]) return false;
         }
         core_.setParams(parameters(c));
         if (frames > 0) core_.process(io, channels, frames);

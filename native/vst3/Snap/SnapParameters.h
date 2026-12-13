@@ -40,6 +40,7 @@ inline float plain(ControlIndex i, float n) noexcept {
 inline float normalized(ControlIndex i, float value) noexcept {
     const auto& spec = controls[i];
     const float step = interval(i);
+    if (!std::isfinite(value)) value=spec.initial;
     value = std::clamp(value, spec.low, spec.high);
     if (step > 0.f) value = spec.low + step*std::floor((value-spec.low)/step+0.5f);
     return spec.normalized(value);
@@ -65,7 +66,7 @@ inline Controls decode(const Values& v) noexcept {
     return c;
 }
 inline const char16_t* choiceLabel(ControlIndex i,int option) noexcept {
-    if(option<0 || option>controls[i].steps) return nullptr;
+    if(static_cast<unsigned>(i)>=static_cast<unsigned>(controlCount) || option<0 || option>controls[i].steps) return nullptr;
     switch(i) {
         case control_key: return choices_key[option];
         case control_scale: return choices_scale[option];
