@@ -24,6 +24,10 @@ public:
         cancel();
     }
     void begin() noexcept {perm_=0;len_=2;base_=0;k_=0;}
+    // Fuse the permutation with an upstream snapshot copy. The caller must
+    // place every input i at reversedIndex(i) before starting this path.
+    int reversedIndex(int i) const noexcept {return rev_[std::size_t(i)];}
+    void beginPermuted() noexcept {perm_=N;len_=2;base_=0;k_=0;}
     void cancel() noexcept {perm_=N;len_=N*2;base_=0;k_=0;}
     bool advance(float* re,float* im,int budget) noexcept {
         if(budget<=0)return perm_==N && len_>N;

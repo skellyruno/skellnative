@@ -79,8 +79,28 @@ int main(){
             }
         }
     }
+    // Prove fused capture/permutation against the ordinary path, including
+    // partial budgets, zero work, cancellation, and exact arithmetic order.
+    {
+        constexpr int size=128;
+        skellnative::SlicedFft<size> ordinary,fused;
+        ordinary.init(3.14159265358979323846);fused.init(3.14159265358979323846);
+        std::array<float,size> re{},im{},fr{},fi{};
+        for(int i=0;i<size;++i){
+            re[i]=float(std::sin(i*.13));im[i]=float(std::cos(i*.17));
+            const int dst=fused.reversedIndex(i);fr[dst]=re[i];fi[dst]=im[i];
+        }
+        ordinary.begin();fused.beginPermuted();
+        if(fused.advance(fr.data(),fi.data(),0))return 13;
+        int ordinaryUnits=0,fusedUnits=0;
+        do{++ordinaryUnits;}while(!ordinary.advance(re.data(),im.data(),1));
+        do{++fusedUnits;}while(!fused.advance(fr.data(),fi.data(),1));
+        if(ordinaryUnits-fusedUnits!=size||std::memcmp(re.data(),fr.data(),sizeof(re))||std::memcmp(im.data(),fi.data(),sizeof(im)))return 14;
+        fused.beginPermuted();fused.cancel();
+        if(!fused.advance(fr.data(),fi.data(),0))return 15;
+    }
     // The display snapshot is unchanged, but published in bounded slices.
-    // At 4096 points: 64 capture + 448 FFT + 32 bin steps = 544 frames.
+    // At 4096 points: 64 permuted capture + 384 FFT + 32 bin steps = 480 frames.
     // Test several consecutive hops, a reset during a pending snapshot, and
     // the non-multiple-of-four detector tail at low sample rates.
     for(double rate:{8000.,44100.,48000.,96000.,192000.}){

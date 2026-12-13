@@ -142,11 +142,12 @@ def spacer_port(source):
       const int end=std::min(kDispN,captureCursor+64);
       for(int n=captureCursor;n<end;++n){
         const int idx=(snapshotPos+n)&(kDispN-1);
-        dispRe[(size_t)n]=dispTrack[(size_t)idx]*dispWin[(size_t)n];
-        dispIm[(size_t)n]=dispSc[(size_t)idx]*dispWin[(size_t)n];
+        const int out=dispFft.reversedIndex(n);
+        dispRe[(size_t)out]=dispTrack[(size_t)idx]*dispWin[(size_t)n];
+        dispIm[(size_t)out]=dispSc[(size_t)idx]*dispWin[(size_t)n];
       }
       captureCursor=end;
-      if(captureCursor==kDispN){dispFft.begin();displayPhase=2;}
+      if(captureCursor==kDispN){dispFft.beginPermuted();displayPhase=2;}
       return;
     }
     if(displayPhase==2){
