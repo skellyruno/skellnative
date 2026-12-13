@@ -1,7 +1,7 @@
 import hashlib,json,tempfile,unittest
 from pathlib import Path
 from tools.package_public_vst3 import BUNDLES,package
-from tools.prepare_public_vst3 import PINS
+from tools.prepare_public_vst3 import PINS,cache_key,check_cmake_pins
 
 class PackageTests(unittest.TestCase):
     def test_public_pins(self):
@@ -33,3 +33,11 @@ class PackageTests(unittest.TestCase):
             (root/BUNDLES[0]/"Contents"/"x86_64-win"/BUNDLES[0]).write_bytes(b"bad")
             with self.assertRaises(ValueError):package(root,Path(tmp)/"bad","a"*40,"123")
             self.assertFalse((Path(tmp)/"bad").exists())
+
+    def test_cache_key_tracks_only_public_pins(self):
+        source=(Path(__file__).resolve().parents[1]/"native/vst3/CMakeLists.txt").read_text(encoding="utf-8")
+        self.assertTrue(check_cmake_pins(source))
+        self.assertEqual(cache_key(source),cache_key(source+"\n# unrelated target edit\n"))
+        for url,sha in PINS.values():
+            with self.assertRaises(ValueError):cache_key(source.replace(sha,"0"*40))
+            with self.assertRaises(ValueError):cache_key(source.replace(url,"https://example.invalid/changed.git"))
