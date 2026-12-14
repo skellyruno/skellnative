@@ -237,7 +237,9 @@ void Editor::paint(HWND hwnd,HDC screen)noexcept{
     const COLORREF green=RGB(141,255,68),muted=RGB(142,157,143),white=RGB(241,246,240);
     fill(dc,0,0,W,H,RGB(8,11,10));fill(dc,0,0,W,3,green);
     labels_.draw(dc,L"SKELL FORGE",26,FW_BOLD,20,14,280,38,white,DT_LEFT);
-    #if defined(FORGE_LIVE_LAYOUT)
+    #if defined(FORGE_GENERIC_LAYOUT)
+    labels_.draw(dc,L"GENERATED / DEV",12,FW_NORMAL,W-200,18,180,30,green,DT_RIGHT);
+#elif defined(FORGE_LIVE_LAYOUT)
     labels_.draw(dc,L"VOCAL SUITE / LIVE DEV",12,FW_NORMAL,W-250,18,230,30,green,DT_RIGHT);
 #elif defined(FORGE_HYBRID_LAYOUT)
     labels_.draw(dc,L"VOCAL SUITE / DEV",12,FW_NORMAL,W-250,18,230,30,green,DT_RIGHT);
@@ -291,7 +293,9 @@ void Editor::paint(HWND hwnd,HDC screen)noexcept{
         labels_.draw(dc,value,15,FW_BOLD,cx-84,265+dy,168,24,green);
 #endif
     }
-#if defined(FORGE_LIVE_LAYOUT)
+#if defined(FORGE_GENERIC_LAYOUT)
+    labels_.draw(dc,L"GENERATED ORIGINAL DSP  /  DEV",12,FW_NORMAL,20,H-61,W-40,19,muted,DT_LEFT);
+#elif defined(FORGE_LIVE_LAYOUT)
     labels_.draw(dc,L"21 AUTOMATABLE CONTROLS  /  ORIGINAL EQ, COMP & COLOR",12,FW_NORMAL,20,H-61,W-40,19,muted,DT_LEFT);
 #elif defined(FORGE_HYBRID_LAYOUT)
     labels_.draw(dc,L"FIXED RESEARCH:  TPT EQ / LUT COMP / ADAA COLOR",12,FW_NORMAL,20,459,W-40,22,muted,DT_LEFT);

@@ -91,7 +91,11 @@ public:
         require(component->activateBus(kAudio,kOutput,0,true)==kResultOk,"Activate output");
         ProcessSetup setup{kOffline,format,block,rate};
         require(audio->setupProcessing(setup)==kResultOk,"Setup processing");
+#ifdef FORGE_GENERIC_LAYOUT
+        require(audio->getLatencySamples()==0,"Original live chain should have zero declared latency");
+#else
         require(audio->getLatencySamples()>0,"Missing pitch backend latency");
+#endif
         require(component->setActive(true)==kResultOk,"Set active");
         require(audio->setProcessing(true)==kResultOk,"Start processing");
     }
@@ -179,7 +183,7 @@ template<class T> void check(Instance& plugin,double rate,int32 block,const Code
     plugin.preset(initial);plugin.start(rate,block,f32?kSample32:kSample64);
     auto destroy=[](void* p){forge_host_destroy(p);};
     std::unique_ptr<void,decltype(destroy)> ref(forge_host_create(rate,block),destroy);require(bool(ref),"Prepare reference");
-    const auto latency=forge_host_latency(ref.get());require(latency>0&&plugin.audio->getLatencySamples()==latency,"Exact backend latency");
+    const auto latency=forge_host_latency(ref.get());require(plugin.audio->getLatencySamples()==latency,"Exact backend latency");
     std::vector<T> l(block),r(block),a(block),b(block),aa(block),bb(block);
     T* ip[]{l.data(),r.data()};T* op[]{a.data(),b.data()};const T* ri[]{l.data(),r.data()};T* ro[]{aa.data(),bb.data()};
     AudioBusBuffers ib{},ob{};ib.numChannels=ob.numChannels=2;
@@ -195,7 +199,7 @@ template<class T> void check(Instance& plugin,double rate,int32 block,const Code
     for(unsigned i=0;i<controlCount;++i)restore[i]={0,controls[i].id,values[i]};
     require(reference(0,restore.data(),static_cast<unsigned>(restore.size()))==1,"Reference preset");
     ParameterChanges changes(static_cast<int32>(controlCount));
-#ifndef FORGE_LIVE_LAYOUT
+#if !defined(FORGE_LIVE_LAYOUT) && !defined(FORGE_GENERIC_LAYOUT)
     const unsigned mix=index("echo--mix");
 #endif
     double energy=0.,tail=0.;const int passes=std::max(12,static_cast<int>(rate*.3/block));
@@ -206,7 +210,7 @@ template<class T> void check(Instance& plugin,double rate,int32 block,const Code
         if(pass==1)l[0]=std::numeric_limits<T>::quiet_NaN();
         std::array<ForgeHybridEvent,controlCount> events{};unsigned n=0;
         if(pass==2){
-#ifdef FORGE_LIVE_LAYOUT
+#if defined(FORGE_LIVE_LAYOUT) || defined(FORGE_GENERIC_LAYOUT)
             for(unsigned i=0;i<controlCount;++i){
                 const auto v=values[i]>.5?.2:.8;
                 events[n++]={static_cast<std::uint32_t>(block/2),controls[i].id,v};values[i]=v;
@@ -231,7 +235,11 @@ template<class T> void check(Instance& plugin,double rate,int32 block,const Code
         }
         if(pass==2||pass==4)verifyState(plugin,values);
     }
+#ifdef FORGE_GENERIC_LAYOUT
+    require(energy>1e-8&&std::isfinite(tail),"Nonzero signal and finite decay");
+#else
     require(energy>1e-8&&tail>1e-10,"Nonzero signal and delayed tail");
+#endif
     plugin.stop();plugin.state();
 }
 int main(int argc,char** argv){

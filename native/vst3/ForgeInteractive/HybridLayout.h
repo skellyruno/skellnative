@@ -2,7 +2,13 @@
 #include "GeneratedControls.h"
 #include "GeneratedIdentity.h"
 namespace forge_layout {
-#ifdef FORGE_LIVE_LAYOUT
+#if defined(FORGE_GENERIC_LAYOUT)
+inline constexpr unsigned moduleCount=sizeof(forgeModules)/sizeof(forgeModules[0]);
+static_assert(moduleCount>=1&&moduleCount<=6&&forge_generated::controlCount<=24);
+inline constexpr int columns=moduleCount<3?moduleCount:3,rows=(moduleCount+columns-1)/columns;
+inline constexpr int W=30+390*columns,H=320+200*(rows-1),panelWidth=380,pitchX=390,half=45;
+inline constexpr float knobScale=.48f;
+#elif defined(FORGE_LIVE_LAYOUT)
 static_assert(forge_generated::controlCount==21);
 inline constexpr int W=1200,H=520,half=45;
 inline constexpr float knobScale=.48f;

@@ -412,3 +412,33 @@ jobs:
           path: forge-live-package/
           if-no-files-found: error
           retention-days: 30
+
+      - name: Generate a distinct original plugin from a short prompt
+        shell: pwsh
+        run: |
+          python tools/generate_forge_generic.py --source references/forge-live --prompt "Build a plugin with EQ (gain 4 dB), compressor and saturation" --product ebc085bf-15a2-4a42-b22b-f56d59be9398 --dest forge-generated
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake -S native/vst3 -B native/vst3/build-public "-DSKELLFORGE_GENERATED_DIR=$PWD/forge-generated"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build native/vst3/build-public --target SkellForgeGeneratedBinaryTests --config Release --parallel 4
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Qualify generated native plugin, all controls and official validator
+        run: ctest --test-dir native/vst3/build-public -C Release -R "^SkellForgeGenerated(BinaryTests|OfficialValidator)$" --output-on-failure --no-tests=error
+      - name: Package qualified generated native plugin
+        shell: pwsh
+        run: |
+          python -c "import os; from tools.package_public_vst3 import package; package('native/vst3/build-public/VST3/Release','forge-generated-package',os.environ['GITHUB_SHA'],os.environ['GITHUB_RUN_ID'],('Skell Forge EBC085BF15A2 DEV.vst3',))"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Copy-Item forge-generated/manifest.json forge-generated-package/generated-contract.json
+          Copy-Item forge-generated/project.json forge-generated-package/project.json
+          Copy-Item forge-generated/presets forge-generated-package/presets -Recurse
+      - uses: actions/upload-artifact@v7
+        with:
+          name: SkellForge-Generated-Original-DEV-Windows-x64
+          path: forge-generated-package/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: SkellForge-Generated-Original-Real-Windows-UI
+          path: native/vst3/build-public/forge-generated-screenshots/*.bmp
+          if-no-files-found: error
