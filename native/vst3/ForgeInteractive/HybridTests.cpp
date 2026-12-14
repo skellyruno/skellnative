@@ -153,12 +153,15 @@ static void verifyState(Instance& plugin,const Codec::Values& expected){
 static void verifyEditor(Instance& plugin,const Codec::Values& defaults){
     plugin.preset(defaults);plugin.state();auto host=owned(new GestureHost);
     require(plugin.controller->setComponentHandler(host.get())==kResultOk,"Host handler");
-    spacer_capture::Surface surface(980,820);auto view=owned(plugin.controller->createView(ViewType::kEditor));
+    spacer_capture::Surface surface(980,520);auto view=owned(plugin.controller->createView(ViewType::kEditor));
     require(view&&view->attached(surface.window,kPlatformTypeHWND)==kResultOk,"Attach vocal editor");
-    ViewRect size(0,0,980,820);require(view->onSize(&size)==kResultOk,"Resize vocal editor");
+    ViewRect size(0,0,980,520);require(view->onSize(&size)==kResultOk,"Resize vocal editor");
     spacer_capture::pump(30);auto child=GetWindow(surface.window,GW_CHILD);require(child!=nullptr,"Actual HWND");
     for(unsigned i=0;i<controlCount;++i){
-        const int x=110+190*static_cast<int>(i%5),y=177+240*static_cast<int>(i/5);
+        unsigned g=0;while(g<3&&i>=forgeModules[g].first+forgeModules[g].count)++g;
+        const auto& m=forgeModules[g];
+        const int x=20+480*static_cast<int>(g%2)+460*static_cast<int>(2*(i-m.first)+1)/static_cast<int>(2*m.count);
+        const int y=173+200*static_cast<int>(g/2);
         const int delta=defaults[i]>.8?28:-28;const auto before=host->begins;
         SendMessageW(child,WM_LBUTTONDOWN,MK_LBUTTON,MAKELPARAM(x,y));
         SendMessageW(child,WM_MOUSEMOVE,MK_LBUTTON,MAKELPARAM(x,y+delta));
@@ -237,7 +240,7 @@ int main(int argc,char** argv){
             }
             const auto defaults=preset(presets,"factory-default");
             verifyEditor(plugin,defaults);
-            spacer_capture::captureScales(*plugin.controller,std::filesystem::path(argv[3])/"vocal",980,820);
+            spacer_capture::captureScales(*plugin.controller,std::filesystem::path(argv[3])/"vocal",980,520);
         }
         PluginContextFactory::instance().setPluginContext(nullptr);
         std::cout<<"PASS: 48 loaded vocal-suite cases, backend latency, automation, state and real captures\n";return EXIT_SUCCESS;

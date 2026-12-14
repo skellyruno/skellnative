@@ -25,15 +25,24 @@ using namespace skelldraw;
 using Codec=forgehost::State<controlCount>;
 #ifdef FORGE_HYBRID_LAYOUT
 static_assert(controlCount==13,"Pinned hybrid suite control contract");
-constexpr unsigned columns=5;
+constexpr int W=980,H=520;
+static constexpr unsigned moduleOf(unsigned slot){
+    for(unsigned i=0;i<4;++i)if(slot>=forgeModules[i].first&&slot<forgeModules[i].first+forgeModules[i].count)return i;
+    return 0;
+}
+static constexpr int center(unsigned slot){
+    const auto g=moduleOf(slot);const auto& m=forgeModules[g];
+    return 20+480*static_cast<int>(g%2)+460*static_cast<int>(2*(slot-m.first)+1)/static_cast<int>(2*m.count);
+}
+static constexpr int rowY(unsigned slot){return 200*static_cast<int>(moduleOf(slot)/2);}
 #else
 static_assert(controlCount>=1&&controlCount<=8,"This native editor supports one or two rows of controls");
 constexpr unsigned columns=controlCount<4?static_cast<unsigned>(controlCount):4u;
-#endif
 constexpr unsigned rows=(static_cast<unsigned>(controlCount)+columns-1)/columns;
 constexpr int W=30+190*static_cast<int>(columns),H=340+240*static_cast<int>(rows-1);
 static constexpr int center(unsigned slot){return 110+190*static_cast<int>(slot%columns);}
 static constexpr int rowY(unsigned slot){return 240*static_cast<int>(slot/columns);}
+#endif
 static constexpr unsigned parameterAt(unsigned slot){
 #ifdef FORGE_PARALLEL_LAYOUT
     return forgeDisplayOrder[slot];
@@ -125,7 +134,13 @@ private:
         return {x*W/std::max(1,static_cast<int>(r.right)),y*H/std::max(1,static_cast<int>(r.bottom))};
     }
     static unsigned hit(Point p)noexcept{
-        for(unsigned slot=0;slot<controlCount;++slot)if(Rect{center(slot)-86,93+rowY(slot),172,174}.contains(p))return parameterAt(slot);
+        for(unsigned slot=0;slot<controlCount;++slot){
+#ifdef FORGE_HYBRID_LAYOUT
+            if(Rect{center(slot)-55,118+rowY(slot),110,110}.contains(p))return parameterAt(slot);
+#else
+            if(Rect{center(slot)-86,93+rowY(slot),172,174}.contains(p))return parameterAt(slot);
+#endif
+        }
         return static_cast<unsigned>(controlCount);
     }
     Controller& owner_;Delegate delegate_;
@@ -237,29 +252,52 @@ void Editor::paint(HWND hwnd,HDC screen)noexcept{
     labels_.draw(dc,L"NATIVE / GRAPH DEV",12,FW_NORMAL,W-250,18,230,30,green,DT_RIGHT);
 #endif
     line(dc,20,58,W-20,58,RGB(57,77,64));
+#ifdef FORGE_HYBRID_LAYOUT
+    for(unsigned g=0;g<4;++g){
+        const int x=20+480*static_cast<int>(g%2),y=68+200*static_cast<int>(g/2);
+        fill(dc,x,y,460,190,RGB(19,25,22));
+        fill(dc,x,y,460,31,RGB(30,39,33));
+        line(dc,x,y,x+460,y,RGB(84,105,90));
+        line(dc,x,y+31,x+460,y+31,RGB(7,12,9));
+        labels_.draw(dc,forgeModules[g].title,14,FW_BOLD,x+12,y+1,400,29,white,DT_LEFT);
+        ellipse(dc,x+438,y+11,x+446,y+19,green,RGB(70,120,45));
+    }
+#endif
     for(unsigned slot=0;slot<controlCount;++slot){
         const unsigned i=parameterAt(slot);const int cx=center(slot),dy=rowY(slot);
         const auto& p=controls[i];const double n=delegate_.get(p.id);last_[i]=n;
+#ifdef FORGE_HYBRID_LAYOUT
+        const int saved=SaveDC(dc);
+        if(saved){
+            SetGraphicsMode(dc,GM_ADVANCED);
+            const XFORM transform{.62f,0.f,0.f,.62f,static_cast<float>(cx)-.62f*237.f,static_cast<float>(173+dy)-.62f*155.f};
+            if(SetWorldTransform(dc,&transform))knob(dc,static_cast<float>(n),green,&pens_);
+            RestoreDC(dc,saved);
+        }
+        if(i==focus_)line(dc,cx-25,252+dy,cx+25,252+dy,green,2);
+#else
         fill(dc,cx-87,68+dy,174,224,RGB(15,22,18));
         if(i==focus_)line(dc,cx-87,68+dy,cx+87,68+dy,green);
         SetWindowOrgEx(dc,237-cx,-22-dy,nullptr);knob(dc,static_cast<float>(n),green,&pens_);SetWindowOrgEx(dc,0,0,nullptr);
+#endif
         wchar_t title[64]{},unit[16]{},value[64]{};
         for(unsigned j=0;j<63&&p.title[j];++j)title[j]=static_cast<wchar_t>(p.title[j]);
         for(unsigned j=0;j<15&&p.unit[j];++j)unit[j]=static_cast<wchar_t>(p.unit[j]);
         const double physical=plain(p,n);
         if(p.logarithmic&&physical>=1000)std::swprintf(value,64,L"%.2f kHz",physical/1000.);
         else std::swprintf(value,64,L"%.2f %ls",physical,unit);
+#ifdef FORGE_HYBRID_LAYOUT
+        const auto* shortTitle=std::wcschr(title,L' ');shortTitle=shortTitle?shortTitle+1:title;
+        if(std::strcmp(p.unit,"ratio")==0)std::swprintf(value,64,L"%.0f%%",physical*100.);
+        labels_.draw(dc,shortTitle,12,FW_BOLD,cx-55,101+dy,110,17,white);
+        labels_.draw(dc,value,14,FW_BOLD,cx-55,230+dy,110,20,green);
+#else
         labels_.draw(dc,title,13,FW_BOLD,cx-84,72+dy,168,19,white);
         labels_.draw(dc,value,15,FW_BOLD,cx-84,265+dy,168,24,green);
+#endif
     }
 #ifdef FORGE_HYBRID_LAYOUT
-    // Explain fixed research stages rather than showing decorative controls.
-    fill(dc,783-190,68+480,364,224,RGB(20,28,24));
-    labels_.draw(dc,L"RESEARCH SIGNAL PATH",15,FW_BOLD,610,558,330,26,green,DT_LEFT);
-    labels_.draw(dc,L"TPT EQ / LUT COMP / ADAA COLOR",13,FW_BOLD,610,598,330,24,white,DT_LEFT);
-    labels_.draw(dc,L"Fixed creation settings",12,FW_NORMAL,610,630,330,24,muted,DT_LEFT);
-    labels_.draw(dc,L"Pitch > EQ > Comp > Color",12,FW_NORMAL,610,676,330,24,white,DT_LEFT);
-    labels_.draw(dc,L"> Chorus > Delay > Reverb",12,FW_NORMAL,610,702,330,24,white,DT_LEFT);
+    labels_.draw(dc,L"FIXED RESEARCH:  TPT EQ / LUT COMP / ADAA COLOR",12,FW_NORMAL,20,459,W-40,22,muted,DT_LEFT);
 #endif
     labels_.draw(dc,L"DRAG / SCROLL  |  DOUBLE-CLICK TO RESET",11,FW_NORMAL,20,H-42,W-220,27,muted,DT_LEFT);
     labels_.draw(dc,L"JUCE-FREE VST3",11,FW_NORMAL,W-190,H-42,170,27,muted,DT_RIGHT);

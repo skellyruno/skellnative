@@ -71,7 +71,18 @@ def generate(source,core,flang,dest):
         (dest/"GeneratedControls.h").write_text("\n".join(controls)+"\n",encoding="utf-8",newline="\n")
         defs="".join(f"#define FORGE_{role}_UID_{i} 0x{uid[8*i:8*i+8]}\n"
                      for role,uid in zip(("PROCESSOR","CONTROLLER"),CLASS_IDS) for i in range(4))
-        (dest/"GeneratedIdentity.h").write_text("#pragma once\n#include <array>\n"+defs+
+        groups=[]
+        labels={"tune":"PITCH CORRECTION","ensemble":"CHORUS","echo":"DELAY","space":"REVERB"}
+        for i,p in enumerate(params):
+            key=p["key"].split("--",1)[0]
+            if not groups or groups[-1][0]!=key:groups.append([key,i,1])
+            else:groups[-1][2]+=1
+        if len(groups)!=4 or any(not 1<=group[2]<=4 for group in groups):
+            raise ValueError("Unexpected vocal module layout")
+        layout="struct ForgeModule { const wchar_t* title; unsigned first,count; };\n"
+        layout+="inline constexpr ForgeModule forgeModules[]={"+",".join(
+            f'{{L"{labels[key]}",{first}u,{count}u}}' for key,first,count in groups)+"};\n"
+        (dest/"GeneratedIdentity.h").write_text("#pragma once\n#include <array>\n"+defs+layout+
             '#define FORGE_PLUGIN_NAME "Skell Forge Vocal Suite DEV"\n#define FORGE_HYBRID_LAYOUT 1\n'+
             "inline constexpr std::array<unsigned char,32> forgeFingerprint{"+",".join(map(str,fp))+"};\n",encoding="utf-8",newline="\n")
         presets=dest/"presets";presets.mkdir(exist_ok=True)
