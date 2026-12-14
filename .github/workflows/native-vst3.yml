@@ -179,10 +179,16 @@ jobs:
           ref: 349035bdb4a465dadf53f29f77f00e8be3d508fd
           path: references/forge-v5
           persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: skellyruno/skellforge
+          ref: f690378e7c74d744e93eba5f62e508233e307249
+          path: references/forge-interactive
+          persist-credentials: false
       - name: Configure public plugins from local pinned sources
         shell: pwsh
         run: |
-          cmake -S native/vst3 -B native/vst3/build-public -A x64 -DSKELLNATIVE_BUILD_MINI=OFF -DSKELLNATIVE_BUILD_SPACER=ON -DSKELLNATIVE_BUILD_SNAP=ON "-DSKELLNATIVE_STEINBERG_SDK=$PWD/.skell-build-deps/sdk" "-DSKELLNATIVE_SKELLLANG_SOURCE=$PWD/.skell-build-deps/lang" "-DSKELLNATIVE_SPACER_SOURCE=$PWD/.skell-build-deps/spacer" "-DSKELLNATIVE_SNAP_SOURCE=$PWD/.skell-build-deps/snap" "-DSKELLNATIVE_PORT_LANG_SOURCE=$PWD/references/port-lang" "-DSKELLFORGE_SOURCE=$PWD/references/forge-v5" -DFETCHCONTENT_FULLY_DISCONNECTED=ON
+          cmake -S native/vst3 -B native/vst3/build-public -A x64 -DSKELLNATIVE_BUILD_MINI=OFF -DSKELLNATIVE_BUILD_SPACER=ON -DSKELLNATIVE_BUILD_SNAP=ON "-DSKELLNATIVE_STEINBERG_SDK=$PWD/.skell-build-deps/sdk" "-DSKELLNATIVE_SKELLLANG_SOURCE=$PWD/.skell-build-deps/lang" "-DSKELLNATIVE_SPACER_SOURCE=$PWD/.skell-build-deps/spacer" "-DSKELLNATIVE_SNAP_SOURCE=$PWD/.skell-build-deps/snap" "-DSKELLNATIVE_PORT_LANG_SOURCE=$PWD/references/port-lang" "-DSKELLFORGE_SOURCE=$PWD/references/forge-v5" "-DSKELLFORGE_INTERACTIVE_SOURCE=$PWD/references/forge-interactive" -DFETCHCONTENT_FULLY_DISCONNECTED=ON
       - name: Compile actual public native VST3s and regression executables
         shell: pwsh
         run: |
@@ -265,3 +271,24 @@ jobs:
           path: forge-graph-package/
           if-no-files-found: error
           retention-days: 30
+
+      - name: Package separate interactive Forge DEV plugin
+        shell: pwsh
+        run: |
+          python -c "import os; from tools.package_public_vst3 import package; package('native/vst3/build-public/VST3/Release','forge-interactive-package',os.environ['GITHUB_SHA'],os.environ['GITHUB_RUN_ID'],('Skell Forge Interactive DEV.vst3',))"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Copy-Item native/vst3/build-public/forge-interactive/manifest.json forge-interactive-package/generated-contract.json
+      - name: Upload interactive Forge VST3
+        uses: actions/upload-artifact@v7
+        with:
+          name: SkellForge-Interactive-DEV-Windows-x64
+          path: forge-interactive-package/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Upload actual Forge editor captures
+        uses: actions/upload-artifact@v7
+        with:
+          name: SkellForge-Interactive-Real-Windows-UI
+          path: native/vst3/build-public/forge-screenshots/*.bmp
+          if-no-files-found: error
+          retention-days: 14
