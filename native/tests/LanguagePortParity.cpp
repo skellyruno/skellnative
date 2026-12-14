@@ -79,6 +79,36 @@ int main(){
             }
         }
     }
+    // Exercise changing channel topology, sparse bell activation, freeze,
+    // bypass and repeated reset. The reference keeps inactive channel state.
+    {
+        auto ref=std::make_unique<skell::ZeroLatencyEngine>();
+        auto port=std::make_unique<skell::ZeroLatencyEngineLang>();
+        for(double rate:{8000.,48000.,192000.}){
+            ref->prepare(rate);port->prepare(rate);
+            for(int block=0;block<240;++block){
+                if(block%79==0){ref->reset();port->reset();}
+                skell::SpacerParams p{};p.power=block%17!=0;
+                p.amount=block%11==0?0.f:.8f;p.freeze=block%13<5;
+                p.ms=block%47>=31;p.lowHz=block%19<9?800.f:20.f;
+                p.highHz=block%19<9?1400.f:20000.f;
+                ref->setParams(p);port->setParams(p);
+                const int channels=block%7<3?1:2,side=block%9<2?0:channels;
+                for(int i=0;i<N;++i){
+                    const double z=6.283185307179586*double(block*N+i)/rate;
+                    a[i]=float(.3*std::sin(220*z));b[i]=float(.2*std::cos(440*z));
+                    s[i]=float(.4*std::sin(880*z));t[i]=float(.3*std::cos(660*z));
+                }
+                x=a;y=b;
+                float* m[]{a.data(),b.data()};float* v[]{x.data(),y.data()};
+                const float* sc[]{s.data(),t.data()};
+                ref->process(m,side?sc:nullptr,channels,side,N);
+                port->process(v,side?sc:nullptr,channels,side,N);
+                if(std::memcmp(a.data(),x.data(),sizeof(a))||std::memcmp(b.data(),y.data(),sizeof(b)))return 16;
+            }
+        }
+        std::puts("PASS: compact active bell chain and freeze across channel topology changes");
+    }
     // Prove fused capture/permutation against the ordinary path, including
     // partial budgets, zero work, cancellation, and exact arithmetic order.
     {

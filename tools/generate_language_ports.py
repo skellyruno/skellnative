@@ -115,6 +115,17 @@ def spacer_port(source):
     s=replace(s,"ps[i] = 2.f * sum / wsum;","ps[i] = 2.f * sum / smoothSums[i];")
     s=replace(s,"float a1 = 0, a2 = 0, a3 = 0, m1 = 0, ic1 = 0, ic2 = 0;","float a1 = 0, a2 = 0, a3 = 0, m1 = 0, ic1 = 0, ic2 = 0, lastCut = 0;")
     s=replace(s,"const float A = std::exp(-cut * 0.05756463f);","if (b.on && b.lastCut==cut) { anyActive=true; continue; }\n        b.lastCut=cut;\n        const float A = std::exp(-cut * 0.05756463f);")
+    # Compact active bell indexes once per control tick. Preserve the exact
+    # serial dependency/order, but avoid scanning inactive bands per sample.
+    s=replace(s,"    peak[0] = peak[1] = 0.f;","    activeCount[0]=activeCount[1]=0;\n    peak[0] = peak[1] = 0.f;")
+    s=replace(s,"  Bell bell[kMaxCh][kBands];","  Bell bell[kMaxCh][kBands];\n  int activeCount[kMaxCh]={}, activeIndex[kMaxCh][kBands]={};")
+    s=replace(s,"    for (int i = 0; i < nb; ++i) {\n      Bell& b = bell[c][i];\n      if (!b.on) continue;","    for (int j=0; j<activeCount[c]; ++j) {\n      Bell& b=bell[c][activeIndex[c][j]];")
+    s=replace(s,"    anyActive = false;\n    for (int i = 0; i < nb; ++i) {","    anyActive = false;\n    for(int c=0;c<nCh;++c)activeCount[c]=0;\n    for (int i = 0; i < nb; ++i) {")
+    s=replace(s,"if (b.on && b.lastCut==cut) { anyActive=true; continue; }","if (b.on && b.lastCut==cut) { activeIndex[c][activeCount[c]++]=i; anyActive=true; continue; }")
+    s=replace(s,"b.on = true; anyActive = true;","b.on = true; anyActive = true; activeIndex[c][activeCount[c]++]=i;")
+    # Freeze still updates detector peaks for exact release behavior, but
+    # the logarithmic per-band envelope targets are unused until unfreezing.
+    s=replace(s,"      const float peakDb = 10.f * std::log10(std::max(peak[d], 1e-20f));","      if(params.freeze)continue;\n      const float peakDb = 10.f * std::log10(std::max(peak[d], 1e-20f));")
     # Spectrum analysis is independent of the actual audio path. Spread the
     # snapshot copy, FFT and bin publication across subsequent samples.
     s=replace(s,'#include "SpacerKernelF32x4.hpp"','#include "SpacerKernelF32x4.hpp"\n#include <SkellNative/SlicedFft.h>')

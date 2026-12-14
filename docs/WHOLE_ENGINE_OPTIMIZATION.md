@@ -11,3 +11,6 @@ Follow-up: fixed-size incremental display FFT preserves reference permutation an
 
 ## Fused snapshot/permutation
 Capture writes the original windowed samples directly to their bit-reversed destinations. The separate 4096 permutation units are removed; butterfly order and arithmetic remain identical. At the existing budgets, theoretical publication delay drops from 544 to 480 samples (11.33 to 10 ms at 48 kHz); this is display latency only. Tests compare ordinary versus fused execution with one-unit budgets, exact outputs and cancellation. The scattered capture writes trade cache locality for less total work; whole-engine timing must determine the net benefit. No production pin or plugin identity changed.
+
+## Compact serial bell chain
+Active indices are rebuilt in frequency order at each control tick; the audio path iterates only enabled bells, preserving every filter recurrence. Inactive channels keep their previous index list just as the original keeps their bell state. Freeze skips unused per-band target logarithms but retains detector and peak updates for identical unfreeze behavior. Added 720 blocks across three rates with mono/stereo/no-sidechain, narrow/full bands, resets, freeze and power transitions. Dense-chain performance and exact audio still require the new CI evidence. No production pin changed.
