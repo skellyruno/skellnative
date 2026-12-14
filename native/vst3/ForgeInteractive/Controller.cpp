@@ -286,10 +286,10 @@ void Editor::paint(HWND hwnd,HDC screen)noexcept{
 #ifdef FORGE_HYBRID_LAYOUT
         const auto* shortTitle=std::wcschr(title,L' ');shortTitle=shortTitle?shortTitle+1:title;
         if(std::strcmp(p.unit,"ratio")==0)std::swprintf(value,64,L"%.0f%%",physical*100.);
-        labels_.draw(dc,shortTitle,12,FW_BOLD,cx-half,101+dy,2*half,17,white);
+        labels_.draw(dc,shortTitle,12,FW_BOLD,cx-half,captionY+dy,2*half,captionHeight,white);
         labels_.draw(dc,value,14,FW_BOLD,cx-half,230+dy,2*half,20,green);
 #else
-        labels_.draw(dc,title,13,FW_BOLD,cx-84,72+dy,168,19,white);
+        labels_.draw(dc,title,13,FW_BOLD,cx-84,78+dy,168,19,white);
         labels_.draw(dc,value,15,FW_BOLD,cx-84,265+dy,168,24,green);
 #endif
     }

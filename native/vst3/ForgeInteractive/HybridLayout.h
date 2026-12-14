@@ -17,6 +17,10 @@ static_assert(forge_generated::controlCount==13);
 inline constexpr int W=980,H=520,columns=2,panelWidth=460,pitchX=480,half=55;
 inline constexpr float knobScale=.62f;
 #endif
+// Bring captions down toward their actual controls, leaving clearance for the
+// larger hybrid knobs. Shared logical coordinates scale with the viewport.
+inline constexpr int captionY=knobScale>.5f?105:109,captionHeight=17;
+static_assert(captionY>=100&&captionY+captionHeight<=173-45);
 inline constexpr unsigned modules=sizeof(forgeModules)/sizeof(forgeModules[0]);
 constexpr unsigned moduleOf(unsigned slot){
     for(unsigned i=0;i<modules;++i)if(slot>=forgeModules[i].first&&slot<forgeModules[i].first+forgeModules[i].count)return i;
