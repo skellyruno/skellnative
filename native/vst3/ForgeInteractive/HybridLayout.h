@@ -4,7 +4,7 @@
 namespace forge_layout {
 #ifdef FORGE_LIVE_LAYOUT
 static_assert(forge_generated::controlCount==21);
-inline constexpr int W=1200,H=720,columns=3,panelWidth=380,pitchX=390,half=45;
+inline constexpr int W=1200,H=520,half=45;
 inline constexpr float knobScale=.48f;
 #else
 static_assert(forge_generated::controlCount==13);
@@ -16,20 +16,33 @@ constexpr unsigned moduleOf(unsigned slot){
     for(unsigned i=0;i<modules;++i)if(slot>=forgeModules[i].first&&slot<forgeModules[i].first+forgeModules[i].count)return i;
     return modules;
 }
+#ifdef FORGE_LIVE_LAYOUT
+static_assert(modules==7);
+inline constexpr int panelWidths[]{380,380,380,190,380,280,280};
+inline constexpr int panelXs[]{20,410,800,20,220,610,900};
+constexpr int panelWidthAt(unsigned g){return panelWidths[g];}
+constexpr int panelX(unsigned g){return panelXs[g];}
+constexpr int panelY(unsigned g){return g<3?68:268;}
+#else
+constexpr int panelWidthAt(unsigned){return panelWidth;}
 constexpr int panelX(unsigned g){return 20+pitchX*static_cast<int>(g%columns);}
 constexpr int panelY(unsigned g){return 68+200*static_cast<int>(g/columns);}
+#endif
 constexpr int center(unsigned slot){
     const auto g=moduleOf(slot);const auto& m=forgeModules[g];
-    return panelX(g)+panelWidth*static_cast<int>(2*(slot-m.first)+1)/static_cast<int>(2*m.count);
+    return panelX(g)+panelWidthAt(g)*static_cast<int>(2*(slot-m.first)+1)/static_cast<int>(2*m.count);
 }
 constexpr int rowY(unsigned slot){return panelY(moduleOf(slot))-68;}
 constexpr bool valid(){
     unsigned next=0;
     for(unsigned g=0;g<modules;++g){
         if(forgeModules[g].first!=next||forgeModules[g].count==0||forgeModules[g].count>4||
-           panelX(g)+panelWidth>W||panelY(g)+190>H-42)return false;
+           panelX(g)+panelWidthAt(g)>W||panelY(g)+190>H-42)return false;
         for(unsigned i=next+1;i<next+forgeModules[g].count;++i)
             if(center(i)-center(i-1)<2*half)return false;
+        if(center(next)-half<panelX(g)||center(next+forgeModules[g].count-1)+half>panelX(g)+panelWidthAt(g))return false;
+        for(unsigned j=0;j<g;++j)
+            if(panelY(j)==panelY(g)&&panelX(j)<panelX(g)+panelWidthAt(g)&&panelX(g)<panelX(j)+panelWidthAt(j))return false;
         next+=forgeModules[g].count;
     }
     return next==forge_generated::controlCount;

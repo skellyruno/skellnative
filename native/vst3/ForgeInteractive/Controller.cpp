@@ -249,7 +249,7 @@ void Editor::paint(HWND hwnd,HDC screen)noexcept{
     line(dc,20,58,W-20,58,RGB(57,77,64));
 #ifdef FORGE_HYBRID_LAYOUT
     for(unsigned g=0;g<modules;++g){
-        const int x=panelX(g),y=panelY(g);
+        const int x=panelX(g),y=panelY(g),panelWidth=panelWidthAt(g);
         fill(dc,x,y,panelWidth,190,RGB(19,25,22));
         fill(dc,x,y,panelWidth,31,RGB(30,39,33));
         line(dc,x,y,x+panelWidth,y,RGB(84,105,90));
