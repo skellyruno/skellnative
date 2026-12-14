@@ -8,12 +8,16 @@
 #include <vector>
 #include <type_traits>
 
+#ifdef FORGE_HYBRID_LAYOUT
+#include "HybridHostApi.h"
+#else
 extern "C" {
 void* forge_create(double) noexcept;
 void forge_destroy(void*) noexcept;
 int forge_automate32(void*,const float* const*,float* const*,unsigned,std::size_t,const ForgeEvent*,unsigned) noexcept;
 int forge_automate64(void*,const double* const*,double* const*,unsigned,std::size_t,const ForgeEvent*,unsigned) noexcept;
 }
+#endif
 
 namespace Skelly::ForgeInteractive {
 using namespace Steinberg;
@@ -72,7 +76,7 @@ public:
         return result;
     }
     tresult PLUGIN_API setProcessing(TBool) override{return kResultOk;}
-    uint32 PLUGIN_API getLatencySamples() override{return 0;}
+    uint32 PLUGIN_API getLatencySamples() override{return latency_.load();}
     uint32 PLUGIN_API getTailSamples() override{return kInfiniteTail;}
     tresult PLUGIN_API setState(IBStream* stream) override {
         Values next{};if(!readState(stream,next))return kResultFalse;
@@ -152,7 +156,12 @@ private:
         if(!frames||frames>1048576)return false;
         try {
             std::vector<float> a(frames,0.f);std::vector<double> b(frames,0.);
-            auto* next=forge_create(processSetup.sampleRate);if(!next)return false;
+#ifdef FORGE_HYBRID_LAYOUT
+            auto* next=forge_host_create(processSetup.sampleRate,frames);
+#else
+            auto* next=forge_create(processSetup.sampleRate);
+#endif
+            if(!next)return false;
             std::array<ForgeEvent,controlCount> initial{};
             Values v=current_;std::uint64_t version=0;
             const bool restore=pending_.read(v,version)&&version!=applied_.load();
@@ -162,6 +171,9 @@ private:
                 forge_destroy(next);return false;
             }
             releaseGraph();graph_=next;zeros32_.swap(a);zeros64_.swap(b);current_=v;published_.publish(v);
+#ifdef FORGE_HYBRID_LAYOUT
+            latency_.store(forge_host_latency(graph_));
+#endif
             if(restore)applied_.store(version);
             return true;
         }catch(...){return false;}
@@ -183,6 +195,7 @@ private:
             if(std::all_of(out[c],out[c]+frames,[](T x){return x==T(0);}))outputSilent|=std::uint64_t{1}<<c;
         return true;
     }
+    std::atomic<uint32> latency_{0};
     void* graph_=nullptr;
     std::vector<float> zeros32_;std::vector<double> zeros64_;
     Values current_{};

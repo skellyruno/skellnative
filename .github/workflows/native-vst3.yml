@@ -320,3 +320,56 @@ jobs:
           path: native/vst3/build-public/forge-parallel-screenshots/*.bmp
           if-no-files-found: error
           retention-days: 14
+
+      # Run the latency-bearing prototype after the previously verified
+      # products have been packaged. Its validator remains a strict gate.
+      - uses: actions/checkout@v5
+        with:
+          repository: skellyruno/skellforge
+          ref: 398c3ae07bddc53b091d9bd592e21c3ab843f6e3
+          path: references/forge-hybrid
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: skellyruno/skellcore-vst-template
+          ref: 6d3fd06b82225ab8f831510b7e46e7349526bcc6
+          path: references/forge-core
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: skellyruno/skell-flang-vst
+          ref: 029d888a9efc80ddb1653b7d8053ae5d45fb8fdb
+          path: references/forge-flang
+          persist-credentials: false
+      - name: Configure and compile latency-bearing Forge vocal suite
+        shell: pwsh
+        run: |
+          cmake -S native/vst3 -B native/vst3/build-public "-DSKELLFORGE_HYBRID_SOURCE=$PWD/references/forge-hybrid" "-DSKELLFORGE_CORE_SOURCE=$PWD/references/forge-core" "-DSKELLFORGE_FLANG_SOURCE=$PWD/references/forge-flang"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build native/vst3/build-public --target SkellForgeVocalBinaryTests --config Release --parallel 4
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Qualify loaded vocal suite and actual editor
+        run: ctest --test-dir native/vst3/build-public -C Release -R "^SkellForgeVocalBinaryTests$" --output-on-failure --no-tests=error
+      - name: Upload actual vocal suite editor captures
+        uses: actions/upload-artifact@v7
+        with:
+          name: SkellForge-Vocal-Suite-Real-Windows-UI
+          path: native/vst3/build-public/forge-vocal-screenshots/*.bmp
+          if-no-files-found: error
+          retention-days: 14
+      - name: Full official vocal suite validator (no unsupported-rate exemption)
+        run: ctest --test-dir native/vst3/build-public -C Release -R "^SkellForgeVocalOfficialValidator$" --output-on-failure --no-tests=error
+      - name: Package qualified vocal suite
+        shell: pwsh
+        run: |
+          python -c "import os; from tools.package_public_vst3 import package; package('native/vst3/build-public/VST3/Release','forge-vocal-package',os.environ['GITHUB_SHA'],os.environ['GITHUB_RUN_ID'],('Skell Forge Vocal Suite DEV.vst3',))"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Copy-Item native/vst3/build-public/forge-hybrid/manifest.json forge-vocal-package/generated-contract.json
+          Copy-Item native/vst3/build-public/forge-hybrid/presets forge-vocal-package/presets -Recurse
+      - name: Upload qualified vocal suite
+        uses: actions/upload-artifact@v7
+        with:
+          name: SkellForge-Vocal-Suite-DEV-Windows-x64
+          path: forge-vocal-package/
+          if-no-files-found: error
+          retention-days: 30

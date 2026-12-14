@@ -1,0 +1,245 @@
+// Independent host: load the compiled VST3, not its linked processor source.
+#include "GeneratedControls.h"
+#include "GeneratedIdentity.h"
+#include "InteractiveContract.h"
+#include "HybridHostApi.h"
+#include "pluginterfaces/vst/ivstaudioprocessor.h"
+#include "public.sdk/source/vst/hosting/parameterchanges.h"
+#include "pluginterfaces/vst/ivsteditcontroller.h"
+#include "public.sdk/source/common/memorystream.h"
+#include "public.sdk/source/vst/hosting/hostclasses.h"
+#include "public.sdk/source/vst/hosting/module.h"
+#include "public.sdk/source/vst/hosting/plugprovider.h"
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cmath>
+#include <cstdlib>
+#include <cstring>
+#include <iostream>
+#include <fstream>
+#include <limits>
+#include <memory>
+#include <stdexcept>
+#include <type_traits>
+#include <vector>
+
+using namespace Steinberg;
+using namespace Steinberg::Vst;
+void require(bool ok,const char* what) { if(!ok) throw std::runtime_error(what); }
+
+#include "../tests/SpacerEditorCapture.h"
+using namespace forge_generated;
+using Codec=forgehost::State<controlCount>;
+
+class Instance {
+    VST3::Hosting::Module::Ptr module_;
+    IPtr<PlugProvider> provider_;
+public:
+    IPtr<IComponent> component;
+    IPtr<IEditController> controller;
+    IPtr<IAudioProcessor> audio;
+    explicit Instance(const char* path) {
+        std::string error;
+        module_=VST3::Hosting::Module::create(path,error);
+        if(!module_) throw std::runtime_error(error);
+        const auto& factory=module_->getFactory();
+        for(const auto& info:factory.classInfos()) {
+            if(info.category()!=kVstAudioEffectClass) continue;
+            require(!provider_,"Multiple effect classes in fixed pilot");
+            require(info.name()==FORGE_PLUGIN_NAME,"Unexpected effect identity");
+            provider_=owned(new PlugProvider(factory,info));
+            require(provider_->initialize(),"Initialize plugin");
+        }
+        require(provider_!=nullptr,"Missing audio effect");
+        component=provider_->getComponentPtr();
+        controller=provider_->getControllerPtr();
+        audio=FUnknownPtr<IAudioProcessor>(component);
+        require(component&&controller&&audio,"Missing processor/controller");
+        require(controller->getParameterCount()==static_cast<int32>(controlCount),"Generated parameter count");
+        for(int32 i=0;i<static_cast<int32>(controlCount);++i) {
+            ParameterInfo p{};require(controller->getParameterInfo(i,p)==kResultOk,"Parameter info");
+            require(p.id==controls[i].id && p.defaultNormalizedValue==controls[i].normalizedDefault &&
+                    (p.flags&ParameterInfo::kCanAutomate),"Generated parameter ID/default/automation");
+        }
+    }
+    void state() {
+        MemoryStream state;
+        require(component->getState(&state)==kResultOk,"Get state");
+        require(state.getSize()==static_cast<int64>(Codec::Bytes{}.size()),"Missing graph state");
+        require(state.seek(0,IBStream::kIBSeekSet,nullptr)==kResultOk,"Rewind state");
+        require(component->setState(&state)==kResultOk,"Restore state");
+        require(state.seek(0,IBStream::kIBSeekSet,nullptr)==kResultOk,"Rewind controller state");
+        require(controller->setComponentState(&state)==kResultOk,"Restore controller");
+        MemoryStream foreign;
+        char invalid[]="different graph";
+        require(foreign.write(invalid,static_cast<int32>(sizeof(invalid)),nullptr)==kResultOk,"Write foreign state");
+        require(foreign.seek(0,IBStream::kIBSeekSet,nullptr)==kResultOk,"Rewind foreign state");
+        require(component->setState(&foreign)!=kResultOk,"Accepted foreign graph state");
+    }
+    void preset(const Codec::Values& values) {
+        MemoryStream stream;auto bytes=Codec::encode(values,forgeFingerprint);
+        require(stream.write(bytes.data(),static_cast<int32>(bytes.size()),nullptr)==kResultOk,"Write preset");
+        require(stream.seek(0,IBStream::kIBSeekSet,nullptr)==kResultOk,"Rewind preset");
+        require(component->setState(&stream)==kResultOk,"Restore active preset");
+    }
+    void start(double rate,int32 block,int32 format) {
+        SpeakerArrangement stereo=SpeakerArr::kStereo;
+        require(audio->setBusArrangements(&stereo,1,&stereo,1)==kResultOk,"Stereo arrangement");
+        require(component->activateBus(kAudio,kInput,0,true)==kResultOk,"Activate input");
+        require(component->activateBus(kAudio,kOutput,0,true)==kResultOk,"Activate output");
+        ProcessSetup setup{kOffline,format,block,rate};
+        require(audio->setupProcessing(setup)==kResultOk,"Setup processing");
+        require(audio->getLatencySamples()>0,"Missing pitch backend latency");
+        require(component->setActive(true)==kResultOk,"Set active");
+        require(audio->setProcessing(true)==kResultOk,"Start processing");
+    }
+    void stop() {
+        require(audio->setProcessing(false)==kResultOk,"Stop processing");
+        require(component->setActive(false)==kResultOk,"Deactivate");
+    }
+};
+
+// Real IComponentHandler endpoint for the HWND test. The controller must
+// transmit actual begin/perform/end messages; no direct DSP calls from UI.
+class GestureHost final : public IComponentHandler {
+public:
+    tresult PLUGIN_API queryInterface(const TUID iid,void** obj) override {
+        if(!obj)return kInvalidArgument;
+        *obj=nullptr;
+        if(FUnknownPrivate::iidEqual(iid,FUnknown::iid)||
+           FUnknownPrivate::iidEqual(iid,IComponentHandler::iid)) {
+            *obj=static_cast<IComponentHandler*>(this);addRef();return kResultOk;
+        }
+        return kNoInterface;
+    }
+    uint32 PLUGIN_API addRef() override{return ++refs_;}
+    uint32 PLUGIN_API release() override{
+        const auto remaining=--refs_;if(!remaining)delete this;return remaining;
+    }
+    tresult PLUGIN_API beginEdit(ParamID id) override{
+        if(active)return kResultFalse;active=true;lastId=id;++begins;return kResultOk;
+    }
+    tresult PLUGIN_API performEdit(ParamID id,ParamValue value) override{
+        if(!active||id!=lastId||!forgehost::valid(value))return kResultFalse;
+        lastValue=value;++edits;return kResultOk;
+    }
+    tresult PLUGIN_API endEdit(ParamID id) override{
+        if(!active||id!=lastId)return kResultFalse;active=false;++ends;return kResultOk;
+    }
+    tresult PLUGIN_API restartComponent(int32) override{return kResultOk;}
+    ParamID lastId=0;double lastValue=0;
+    unsigned begins=0,edits=0,ends=0;bool active=false;
+private:std::atomic<uint32> refs_{1};
+};
+
+static unsigned index(const char* key){
+    for(unsigned i=0;i<controlCount;++i)if(std::strcmp(key,controls[i].key)==0)return i;
+    throw std::runtime_error("Missing control key");
+}
+static Codec::Values preset(const std::filesystem::path& dir,const char* name){
+    Codec::Bytes bytes{};Codec::Values v{};
+    std::ifstream in(dir/(std::string(name)+".forgepreset"),std::ios::binary);
+    require(static_cast<bool>(in.read(reinterpret_cast<char*>(bytes.data()),bytes.size())),"Read exported state");
+    require(in.peek()==std::char_traits<char>::eof()&&Codec::decode(bytes,forgeFingerprint,v),"Valid generated preset");
+    return v;
+}
+static void verifyState(Instance& plugin,const Codec::Values& expected){
+    MemoryStream stream;Codec::Bytes bytes{};Codec::Values v{};int32 n=0;
+    require(plugin.component->getState(&stream)==kResultOk&&stream.seek(0,IBStream::kIBSeekSet,nullptr)==kResultOk,"Get current state");
+    require(stream.read(bytes.data(),static_cast<int32>(bytes.size()),&n)==kResultOk&&n==static_cast<int32>(bytes.size()),"Read state");
+    require(Codec::decode(bytes,forgeFingerprint,v)&&v==expected,"Exact normalized state");
+}
+static void verifyEditor(Instance& plugin,const Codec::Values& defaults){
+    plugin.preset(defaults);plugin.state();auto host=owned(new GestureHost);
+    require(plugin.controller->setComponentHandler(host.get())==kResultOk,"Host handler");
+    spacer_capture::Surface surface(980,820);auto view=owned(plugin.controller->createView(ViewType::kEditor));
+    require(view&&view->attached(surface.window,kPlatformTypeHWND)==kResultOk,"Attach vocal editor");
+    ViewRect size(0,0,980,820);require(view->onSize(&size)==kResultOk,"Resize vocal editor");
+    spacer_capture::pump(30);auto child=GetWindow(surface.window,GW_CHILD);require(child!=nullptr,"Actual HWND");
+    for(unsigned i=0;i<controlCount;++i){
+        const int x=110+190*static_cast<int>(i%5),y=177+240*static_cast<int>(i/5);
+        const int delta=defaults[i]>.8?28:-28;const auto before=host->begins;
+        SendMessageW(child,WM_LBUTTONDOWN,MK_LBUTTON,MAKELPARAM(x,y));
+        SendMessageW(child,WM_MOUSEMOVE,MK_LBUTTON,MAKELPARAM(x,y+delta));
+        SendMessageW(child,WM_LBUTTONUP,0,MAKELPARAM(x,y+delta));
+        require(host->begins==before+1&&host->ends==host->begins&&!host->active&&
+                host->lastId==controls[i].id&&host->lastValue!=defaults[i],"Actual generated drag");
+        require(view->onWheel(-1.f)==kResultOk&&host->begins==before+2&&host->ends==host->begins,"Actual wheel");
+        SendMessageW(child,WM_LBUTTONDBLCLK,MK_LBUTTON,MAKELPARAM(x,y));
+        require(host->begins==before+3&&host->ends==host->begins&&host->lastValue==defaults[i],"Actual reset");
+    }
+    require(view->removed()==kResultOk&&GetWindow(surface.window,GW_CHILD)==nullptr,"Remove view");
+    require(plugin.controller->setComponentHandler(nullptr)==kResultOk,"Clear handler");
+    std::cout<<"PASS: 39 real HWND gestures\n";
+}
+template<class T> void check(Instance& plugin,double rate,int32 block,const Codec::Values& initial){
+    constexpr bool f32=std::is_same_v<T,float>;
+    plugin.preset(initial);plugin.start(rate,block,f32?kSample32:kSample64);
+    auto destroy=[](void* p){forge_host_destroy(p);};
+    std::unique_ptr<void,decltype(destroy)> ref(forge_host_create(rate,block),destroy);require(bool(ref),"Prepare reference");
+    const auto latency=forge_host_latency(ref.get());require(latency>0&&plugin.audio->getLatencySamples()==latency,"Exact backend latency");
+    std::vector<T> l(block),r(block),a(block),b(block),aa(block),bb(block);
+    T* ip[]{l.data(),r.data()};T* op[]{a.data(),b.data()};const T* ri[]{l.data(),r.data()};T* ro[]{aa.data(),bb.data()};
+    AudioBusBuffers ib{},ob{};ib.numChannels=ob.numChannels=2;
+    if constexpr(f32){ib.channelBuffers32=ip;ob.channelBuffers32=op;}else{ib.channelBuffers64=ip;ob.channelBuffers64=op;}
+    ProcessData d{};d.processMode=kOffline;d.symbolicSampleSize=f32?kSample32:kSample64;d.numSamples=block;
+    d.numInputs=d.numOutputs=1;d.inputs=&ib;d.outputs=&ob;
+    auto reference=[&](std::size_t n,const ForgeHybridEvent* events,unsigned count){
+        if constexpr(f32)return forge_host_process32(ref.get(),ri,ro,n,events,count);
+        else return forge_host_process64(ref.get(),ri,ro,n,events,count);
+    };
+    std::array<ForgeHybridEvent,controlCount> restore{};
+    auto values=initial;
+    for(unsigned i=0;i<controlCount;++i)restore[i]={0,controls[i].id,values[i]};
+    require(reference(0,restore.data(),static_cast<unsigned>(restore.size()))==1,"Reference preset");
+    ParameterChanges changes(static_cast<int32>(controlCount));const unsigned mix=index("echo--mix");
+    double energy=0.,tail=0.;const int passes=std::max(12,static_cast<int>(rate*.3/block));
+    for(int pass=0;pass<passes;++pass){
+        changes.clearQueue();d.inputParameterChanges=nullptr;ib.silenceFlags=0;
+        for(int i=0;i<block;++i){const auto x=pass<passes/2?.18*std::sin(6.283185307179586*217.*(double(pass)*block+i)/rate):0.;
+            l[i]=T(x);r[i]=T(x*.65);}
+        if(pass==1)l[0]=std::numeric_limits<T>::quiet_NaN();
+        ForgeHybridEvent e{static_cast<std::uint32_t>(block/2),controls[mix].id,.65};unsigned n=0;
+        if(pass==2){int32 q=0;auto* queue=changes.addParameterData(e.id,q);
+            require(queue&&queue->addPoint(static_cast<int32>(e.offset),e.value,q)==kResultOk,"Host queue");
+            d.inputParameterChanges=&changes;values[mix]=e.value;n=1;}
+        if(pass==4){values=initial;plugin.preset(values);
+            require(reference(0,restore.data(),static_cast<unsigned>(restore.size()))==1,"Reference active restore");}
+        require(plugin.audio->process(d)==kResultOk,"Loaded vocal processor");
+        require(reference(block,&e,n)==1,"Separate linked runtime reference");
+        for(int i=0;i<block;++i){
+            require(std::isfinite(a[i])&&std::isfinite(b[i])&&std::abs(double(a[i])-double(aa[i]))<(f32?2e-6:1e-10)&&
+                    std::abs(double(b[i])-double(bb[i]))<(f32?2e-6:1e-10),"Loaded binary / generated runtime parity");
+            energy+=double(a[i])*a[i];if(pass>=passes/2)tail+=double(a[i])*a[i];
+        }
+        if(pass==2||pass==4)verifyState(plugin,values);
+    }
+    require(energy>1e-8&&tail>1e-10,"Nonzero signal and delayed tail");
+    plugin.stop();plugin.state();
+}
+int main(int argc,char** argv){
+    if(argc!=4)return EXIT_FAILURE;
+    try{
+        SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        HostApplication context;PluginContextFactory::instance().setPluginContext(&context);
+        {
+            Instance plugin(argv[1]);const std::filesystem::path presets(argv[2]);
+            for(const auto* name:{"factory-default","dry-vocal","wide-vocal"}){
+                auto values=preset(presets,name);
+                for(double rate:{44100.,48000.,96000.,192000.})
+                    for(int32 block:{64,256}){check<float>(plugin,rate,block,values);check<double>(plugin,rate,block,values);}
+            }
+            // Do not claim support for unsupported SDK stress sample rates.
+            for(double rate:{1234.568,1234567.8}){
+                ProcessSetup setup{kOffline,kSample64,64,rate};
+                require(plugin.audio->setupProcessing(setup)!=kResultOk,"Reject unsupported rate");
+            }
+            const auto defaults=preset(presets,"factory-default");
+            verifyEditor(plugin,defaults);
+            spacer_capture::captureScales(*plugin.controller,std::filesystem::path(argv[3])/"vocal",980,820);
+        }
+        PluginContextFactory::instance().setPluginContext(nullptr);
+        std::cout<<"PASS: 48 loaded vocal-suite cases, backend latency, automation, state and real captures\n";return EXIT_SUCCESS;
+    }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return EXIT_FAILURE;}
+}

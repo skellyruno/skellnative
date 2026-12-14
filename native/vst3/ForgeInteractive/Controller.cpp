@@ -23,8 +23,13 @@ using namespace Steinberg::Vst;
 using namespace forge_generated;
 using namespace skelldraw;
 using Codec=forgehost::State<controlCount>;
+#ifdef FORGE_HYBRID_LAYOUT
+static_assert(controlCount==13,"Pinned hybrid suite control contract");
+constexpr unsigned columns=5;
+#else
 static_assert(controlCount>=1&&controlCount<=8,"This native editor supports one or two rows of controls");
 constexpr unsigned columns=controlCount<4?static_cast<unsigned>(controlCount):4u;
+#endif
 constexpr unsigned rows=(static_cast<unsigned>(controlCount)+columns-1)/columns;
 constexpr int W=30+190*static_cast<int>(columns),H=340+240*static_cast<int>(rows-1);
 static constexpr int center(unsigned slot){return 110+190*static_cast<int>(slot%columns);}
@@ -86,7 +91,7 @@ public:
     tresult PLUGIN_API attached(void* parent,FIDString type)override;
     tresult PLUGIN_API removed()override;
     tresult PLUGIN_API onSize(ViewRect* size)override{
-        if(!size||size->getWidth()<=0||size->getHeight()<=0||size->getWidth()>2400||size->getHeight()>1200)return kInvalidArgument;
+        if(!size||size->getWidth()<=0||size->getHeight()<=0||size->getWidth()>std::max(2400,W*2)||size->getHeight()>std::max(1200,H*2))return kInvalidArgument;
         auto result=CPluginView::onSize(size);
         if(window_)MoveWindow(window_,0,0,size->getWidth(),size->getHeight(),TRUE);return result;
     }
@@ -224,7 +229,9 @@ void Editor::paint(HWND hwnd,HDC screen)noexcept{
     const COLORREF green=RGB(141,255,68),muted=RGB(142,157,143),white=RGB(241,246,240);
     fill(dc,0,0,W,H,RGB(8,11,10));fill(dc,0,0,W,3,green);
     labels_.draw(dc,L"SKELL FORGE",26,FW_BOLD,20,14,280,38,white,DT_LEFT);
-    #ifdef FORGE_PARALLEL_LAYOUT
+    #if defined(FORGE_HYBRID_LAYOUT)
+    labels_.draw(dc,L"VOCAL SUITE / DEV",12,FW_NORMAL,W-250,18,230,30,green,DT_RIGHT);
+#elif defined(FORGE_PARALLEL_LAYOUT)
     labels_.draw(dc,L"PARALLEL COLOR / DEV",12,FW_NORMAL,W-250,18,230,30,green,DT_RIGHT);
 #else
     labels_.draw(dc,L"NATIVE / GRAPH DEV",12,FW_NORMAL,W-250,18,230,30,green,DT_RIGHT);
@@ -245,6 +252,15 @@ void Editor::paint(HWND hwnd,HDC screen)noexcept{
         labels_.draw(dc,title,13,FW_BOLD,cx-84,72+dy,168,19,white);
         labels_.draw(dc,value,15,FW_BOLD,cx-84,265+dy,168,24,green);
     }
+#ifdef FORGE_HYBRID_LAYOUT
+    // Explain fixed research stages rather than showing decorative controls.
+    fill(dc,783-190,68+480,364,224,RGB(20,28,24));
+    labels_.draw(dc,L"RESEARCH SIGNAL PATH",15,FW_BOLD,610,558,330,26,green,DT_LEFT);
+    labels_.draw(dc,L"TPT EQ / LUT COMP / ADAA COLOR",13,FW_BOLD,610,598,330,24,white,DT_LEFT);
+    labels_.draw(dc,L"Fixed creation settings",12,FW_NORMAL,610,630,330,24,muted,DT_LEFT);
+    labels_.draw(dc,L"Pitch > EQ > Comp > Color",12,FW_NORMAL,610,676,330,24,white,DT_LEFT);
+    labels_.draw(dc,L"> Chorus > Delay > Reverb",12,FW_NORMAL,610,702,330,24,white,DT_LEFT);
+#endif
     labels_.draw(dc,L"DRAG / SCROLL  |  DOUBLE-CLICK TO RESET",11,FW_NORMAL,20,H-42,W-220,27,muted,DT_LEFT);
     labels_.draw(dc,L"JUCE-FREE VST3",11,FW_NORMAL,W-190,H-42,170,27,muted,DT_RIGHT);
     SetMapMode(dc,MM_TEXT);SetWindowOrgEx(dc,0,0,nullptr);SetViewportOrgEx(dc,0,0,nullptr);
