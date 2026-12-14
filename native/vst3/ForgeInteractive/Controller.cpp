@@ -23,7 +23,7 @@ using namespace Steinberg::Vst;
 using namespace forge_generated;
 using namespace skelldraw;
 using Codec=forgehost::State<controlCount>;
-constexpr int W=600,H=300;
+constexpr int W=600,H=340;
 static constexpr int center(unsigned i){return 110+190*static_cast<int>(i);}
 static double plain(const Control& p,double n) noexcept {
     n=std::clamp(std::isfinite(n)?n:p.normalizedDefault,0.,1.);
@@ -78,7 +78,7 @@ public:
     tresult PLUGIN_API canResize()override{return kResultTrue;}
     tresult PLUGIN_API checkSizeConstraint(ViewRect* r)override{
         if(!r)return kInvalidArgument;const auto w=std::clamp(static_cast<int>(r->getWidth()),480,1200);
-        r->right=r->left+w;r->bottom=r->top+w/2;return kResultTrue;
+        r->right=r->left+w;r->bottom=r->top+w*H/W;return kResultTrue;
     }
     tresult PLUGIN_API onWheel(float distance)override{
         if(focus_>=controlCount||!knobs_.wheel(focus_,distance))return kResultFalse;redraw();return kResultTrue;
@@ -105,7 +105,7 @@ private:
         return {x*W/std::max(1,static_cast<int>(r.right)),y*H/std::max(1,static_cast<int>(r.bottom))};
     }
     static unsigned hit(Point p)noexcept{
-        for(unsigned i=0;i<controlCount;++i)if(Rect{center(i)-86,69,172,174}.contains(p))return i;
+        for(unsigned i=0;i<controlCount;++i)if(Rect{center(i)-86,93,172,174}.contains(p))return i;
         return static_cast<unsigned>(controlCount);
     }
     Controller& owner_;Delegate delegate_;
@@ -213,9 +213,9 @@ void Editor::paint(HWND hwnd,HDC screen)noexcept{
     line(dc,20,58,580,58,RGB(57,77,64));
     for(unsigned i=0;i<controlCount;++i){
         const int cx=center(i);const auto& p=controls[i];const double n=delegate_.get(p.id);last_[i]=n;
-        fill(dc,cx-87,68,174,180,RGB(15,22,18));
+        fill(dc,cx-87,68,174,224,RGB(15,22,18));
         if(i==focus_)line(dc,cx-87,68,cx+87,68,green);
-        SetWindowOrgEx(dc,237-cx,0,nullptr);knob(dc,static_cast<float>(n),green,&pens_);SetWindowOrgEx(dc,0,0,nullptr);
+        SetWindowOrgEx(dc,237-cx,-22,nullptr);knob(dc,static_cast<float>(n),green,&pens_);SetWindowOrgEx(dc,0,0,nullptr);
         wchar_t title[64]{},unit[16]{},value[64]{};
         for(unsigned j=0;j<63&&p.title[j];++j)title[j]=static_cast<wchar_t>(p.title[j]);
         for(unsigned j=0;j<15&&p.unit[j];++j)unit[j]=static_cast<wchar_t>(p.unit[j]);
@@ -223,10 +223,10 @@ void Editor::paint(HWND hwnd,HDC screen)noexcept{
         if(p.logarithmic&&physical>=1000)std::swprintf(value,64,L"%.2f kHz",physical/1000.);
         else std::swprintf(value,64,L"%.2f %ls",physical,unit);
         labels_.draw(dc,title,13,FW_BOLD,cx-84,72,168,19,white);
-        labels_.draw(dc,value,15,FW_BOLD,cx-84,225,168,24,green);
+        labels_.draw(dc,value,15,FW_BOLD,cx-84,265,168,24,green);
     }
-    labels_.draw(dc,L"DRAG / SCROLL  |  DOUBLE-CLICK TO RESET",11,FW_NORMAL,20,258,380,27,muted,DT_LEFT);
-    labels_.draw(dc,L"JUCE-FREE VST3",11,FW_NORMAL,410,258,170,27,muted,DT_RIGHT);
+    labels_.draw(dc,L"DRAG / SCROLL  |  DOUBLE-CLICK TO RESET",11,FW_NORMAL,20,298,380,27,muted,DT_LEFT);
+    labels_.draw(dc,L"JUCE-FREE VST3",11,FW_NORMAL,410,298,170,27,muted,DT_RIGHT);
     SetMapMode(dc,MM_TEXT);SetWindowOrgEx(dc,0,0,nullptr);SetViewportOrgEx(dc,0,0,nullptr);
     BitBlt(screen,0,0,width,height,dc,0,0,SRCCOPY);
 }

@@ -97,6 +97,95 @@ public:
     }
 };
 
+// Real IComponentHandler endpoint for the HWND test. The controller must
+// transmit actual begin/perform/end messages; no direct DSP calls from UI.
+class GestureHost final : public IComponentHandler {
+public:
+    tresult PLUGIN_API queryInterface(const TUID iid,void** obj) override {
+        if(!obj)return kInvalidArgument;
+        *obj=nullptr;
+        if(FUnknownPrivate::iidEqual(iid,FUnknown::iid)||
+           FUnknownPrivate::iidEqual(iid,IComponentHandler::iid)) {
+            *obj=static_cast<IComponentHandler*>(this);addRef();return kResultOk;
+        }
+        return kNoInterface;
+    }
+    uint32 PLUGIN_API addRef() override{return ++refs_;}
+    uint32 PLUGIN_API release() override{
+        const auto remaining=--refs_;if(!remaining)delete this;return remaining;
+    }
+    tresult PLUGIN_API beginEdit(ParamID id) override{
+        if(active)return kResultFalse;active=true;lastId=id;++begins;return kResultOk;
+    }
+    tresult PLUGIN_API performEdit(ParamID id,ParamValue value) override{
+        if(!active||id!=lastId||!forgehost::valid(value))return kResultFalse;
+        lastValue=value;++edits;return kResultOk;
+    }
+    tresult PLUGIN_API endEdit(ParamID id) override{
+        if(!active||id!=lastId)return kResultFalse;active=false;++ends;return kResultOk;
+    }
+    tresult PLUGIN_API restartComponent(int32) override{return kResultOk;}
+    ParamID lastId=0;double lastValue=0;
+    unsigned begins=0,edits=0,ends=0;bool active=false;
+private:std::atomic<uint32> refs_{1};
+};
+
+static void verifyEditor(Instance& plugin) {
+    Codec::Values values{};
+    for(std::size_t i=0;i<controlCount;++i)values[i]=controls[i].normalizedDefault;
+    plugin.preset(values);plugin.state();
+    auto host=owned(new GestureHost);
+    require(plugin.controller->setComponentHandler(host.get())==kResultOk,"Install real component handler");
+    spacer_capture::Surface surface(600,340);
+    auto view=owned(plugin.controller->createView(ViewType::kEditor));
+    require(view!=nullptr&&view->attached(surface.window,kPlatformTypeHWND)==kResultOk,"Attach interactive view");
+    ViewRect size(0,0,600,340);
+    require(view->onSize(&size)==kResultOk,"Resize interactive view");
+    spacer_capture::pump(30);
+    auto child=GetWindow(surface.window,GW_CHILD);require(child!=nullptr,"Actual editor child");
+    double gainGesture=0;
+    for(unsigned i=0;i<controlCount;++i) {
+        const int x=110+190*static_cast<int>(i),y=177;
+        const auto before=host->begins;
+        SendMessageW(child,WM_LBUTTONDOWN,MK_LBUTTON,MAKELPARAM(x,y));
+        SendMessageW(child,WM_MOUSEMOVE,MK_LBUTTON,MAKELPARAM(x,y-28));
+        SendMessageW(child,WM_LBUTTONUP,0,MAKELPARAM(x,y-28));
+        require(host->begins==before+1&&host->ends==host->begins&&!host->active&&
+                host->lastId==controls[i].id&&host->lastValue>values[i],"Real HWND drag gesture");
+        require(plugin.controller->getParamNormalized(controls[i].id)==host->lastValue,"Controller drag value");
+        if(i==0)gainGesture=host->lastValue;
+        require(view->onWheel(-1.f)==kResultOk&&host->begins==before+2&&host->ends==host->begins,
+                "Real view wheel gesture");
+        SendMessageW(child,WM_LBUTTONDBLCLK,MK_LBUTTON,MAKELPARAM(x,y));
+        require(host->begins==before+3&&host->ends==host->begins&&host->lastValue==values[i],"Real HWND reset gesture");
+    }
+    require(view->removed()==kResultOk&&GetWindow(surface.window,GW_CHILD)==nullptr,"Remove interactive view");
+    require(plugin.controller->setComponentHandler(nullptr)==kResultOk,"Clear host handler");
+    // Emulate the host forwarding the gain gesture to the loaded processor.
+    plugin.start(48000.,64,kSample64);
+    std::array<double,64> l{},r{},ol{},orr{};l.fill(.2);
+    double* ip[]{l.data(),r.data()};double* op[]{ol.data(),orr.data()};
+    AudioBusBuffers in{},out{};in.numChannels=out.numChannels=2;
+    in.channelBuffers64=ip;out.channelBuffers64=op;in.silenceFlags=2;
+    ParameterChanges changes(1);int32 idx=0;
+    auto* queue=changes.addParameterData(controls[0].id,idx);
+    require(queue&&queue->addPoint(0,gainGesture,idx)==kResultOk,"Forward editor gesture");
+    ProcessData d{};d.processMode=kOffline;d.symbolicSampleSize=kSample64;d.numSamples=64;
+    d.numInputs=d.numOutputs=1;d.inputs=&in;d.outputs=&out;d.inputParameterChanges=&changes;
+    require(plugin.audio->process(d)==kResultOk,"Process forwarded gesture");
+    const double gain=std::pow(10.,(-60.+84.*gainGesture)/20.);
+    const double coef=-std::expm1(-6.283185307179586*3500./48000.);
+    double z=0.;
+    for(unsigned i=0;i<64;++i){
+        z+=coef*(.2*gain-z);
+        const auto expected=std::tanh(z*1.7)/std::tanh(1.7);
+        require(std::abs(ol[i]-expected)<1e-12&&orr[i]==0.,"Editor-to-host-to-DSP parity");
+    }
+    plugin.stop();
+    plugin.preset(values);plugin.state();
+    std::cout<<"PASS: 9 real editor drag/wheel/reset gestures and host-queued audio parity\n";
+}
+
 template<class T> void check(Instance& plugin,double rate,int32 frames) {
     constexpr bool f32=std::is_same_v<T,float>;
     const auto format=f32?kSample32:kSample64;
@@ -177,7 +266,8 @@ int main(int argc,char** argv) {
                     check<double>(plugin,rate,block);
                 }
             plugin.state();
-            spacer_capture::captureScales(*plugin.controller,std::filesystem::path(argv[2])/"forge",600,300);
+            verifyEditor(plugin);
+            spacer_capture::captureScales(*plugin.controller,std::filesystem::path(argv[2])/"forge",600,340);
         }
         PluginContextFactory::instance().setPluginContext(nullptr);
         std::cout<<"PASS: loaded VST3, 72 rate/block/precision cases, host automation, active preset restore, zero latency, silent-input tails, real editor captures\n";
