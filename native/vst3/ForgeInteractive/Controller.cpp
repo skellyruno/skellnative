@@ -12,6 +12,9 @@
 #include "InteractiveContract.h"
 #include "GeneratedControls.h"
 #include "GeneratedIdentity.h"
+#ifdef FORGE_HYBRID_LAYOUT
+#include "HybridLayout.h"
+#endif
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -24,17 +27,7 @@ using namespace forge_generated;
 using namespace skelldraw;
 using Codec=forgehost::State<controlCount>;
 #ifdef FORGE_HYBRID_LAYOUT
-static_assert(controlCount==13,"Pinned hybrid suite control contract");
-constexpr int W=980,H=520;
-static constexpr unsigned moduleOf(unsigned slot){
-    for(unsigned i=0;i<4;++i)if(slot>=forgeModules[i].first&&slot<forgeModules[i].first+forgeModules[i].count)return i;
-    return 0;
-}
-static constexpr int center(unsigned slot){
-    const auto g=moduleOf(slot);const auto& m=forgeModules[g];
-    return 20+480*static_cast<int>(g%2)+460*static_cast<int>(2*(slot-m.first)+1)/static_cast<int>(2*m.count);
-}
-static constexpr int rowY(unsigned slot){return 200*static_cast<int>(moduleOf(slot)/2);}
+using namespace forge_layout;
 #else
 static_assert(controlCount>=1&&controlCount<=8,"This native editor supports one or two rows of controls");
 constexpr unsigned columns=controlCount<4?static_cast<unsigned>(controlCount):4u;
@@ -136,7 +129,7 @@ private:
     static unsigned hit(Point p)noexcept{
         for(unsigned slot=0;slot<controlCount;++slot){
 #ifdef FORGE_HYBRID_LAYOUT
-            if(Rect{center(slot)-55,118+rowY(slot),110,110}.contains(p))return parameterAt(slot);
+            if(Rect{center(slot)-half,118+rowY(slot),2*half,110}.contains(p))return parameterAt(slot);
 #else
             if(Rect{center(slot)-86,93+rowY(slot),172,174}.contains(p))return parameterAt(slot);
 #endif
@@ -244,7 +237,9 @@ void Editor::paint(HWND hwnd,HDC screen)noexcept{
     const COLORREF green=RGB(141,255,68),muted=RGB(142,157,143),white=RGB(241,246,240);
     fill(dc,0,0,W,H,RGB(8,11,10));fill(dc,0,0,W,3,green);
     labels_.draw(dc,L"SKELL FORGE",26,FW_BOLD,20,14,280,38,white,DT_LEFT);
-    #if defined(FORGE_HYBRID_LAYOUT)
+    #if defined(FORGE_LIVE_LAYOUT)
+    labels_.draw(dc,L"VOCAL SUITE / LIVE DEV",12,FW_NORMAL,W-250,18,230,30,green,DT_RIGHT);
+#elif defined(FORGE_HYBRID_LAYOUT)
     labels_.draw(dc,L"VOCAL SUITE / DEV",12,FW_NORMAL,W-250,18,230,30,green,DT_RIGHT);
 #elif defined(FORGE_PARALLEL_LAYOUT)
     labels_.draw(dc,L"PARALLEL COLOR / DEV",12,FW_NORMAL,W-250,18,230,30,green,DT_RIGHT);
@@ -253,14 +248,14 @@ void Editor::paint(HWND hwnd,HDC screen)noexcept{
 #endif
     line(dc,20,58,W-20,58,RGB(57,77,64));
 #ifdef FORGE_HYBRID_LAYOUT
-    for(unsigned g=0;g<4;++g){
-        const int x=20+480*static_cast<int>(g%2),y=68+200*static_cast<int>(g/2);
-        fill(dc,x,y,460,190,RGB(19,25,22));
-        fill(dc,x,y,460,31,RGB(30,39,33));
-        line(dc,x,y,x+460,y,RGB(84,105,90));
-        line(dc,x,y+31,x+460,y+31,RGB(7,12,9));
-        labels_.draw(dc,forgeModules[g].title,14,FW_BOLD,x+12,y+1,400,29,white,DT_LEFT);
-        ellipse(dc,x+438,y+11,x+446,y+19,green,RGB(70,120,45));
+    for(unsigned g=0;g<modules;++g){
+        const int x=panelX(g),y=panelY(g);
+        fill(dc,x,y,panelWidth,190,RGB(19,25,22));
+        fill(dc,x,y,panelWidth,31,RGB(30,39,33));
+        line(dc,x,y,x+panelWidth,y,RGB(84,105,90));
+        line(dc,x,y+31,x+panelWidth,y+31,RGB(7,12,9));
+        labels_.draw(dc,forgeModules[g].title,14,FW_BOLD,x+12,y+1,panelWidth-60,29,white,DT_LEFT);
+        ellipse(dc,x+panelWidth-22,y+11,x+panelWidth-14,y+19,green,RGB(70,120,45));
     }
 #endif
     for(unsigned slot=0;slot<controlCount;++slot){
@@ -270,7 +265,7 @@ void Editor::paint(HWND hwnd,HDC screen)noexcept{
         const int saved=SaveDC(dc);
         if(saved){
             SetGraphicsMode(dc,GM_ADVANCED);
-            const XFORM transform{.62f,0.f,0.f,.62f,static_cast<float>(cx)-.62f*237.f,static_cast<float>(173+dy)-.62f*155.f};
+            const XFORM transform{knobScale,0.f,0.f,knobScale,static_cast<float>(cx)-knobScale*237.f,static_cast<float>(173+dy)-knobScale*155.f};
             if(SetWorldTransform(dc,&transform))knob(dc,static_cast<float>(n),green,&pens_);
             RestoreDC(dc,saved);
         }
@@ -289,14 +284,16 @@ void Editor::paint(HWND hwnd,HDC screen)noexcept{
 #ifdef FORGE_HYBRID_LAYOUT
         const auto* shortTitle=std::wcschr(title,L' ');shortTitle=shortTitle?shortTitle+1:title;
         if(std::strcmp(p.unit,"ratio")==0)std::swprintf(value,64,L"%.0f%%",physical*100.);
-        labels_.draw(dc,shortTitle,12,FW_BOLD,cx-55,101+dy,110,17,white);
-        labels_.draw(dc,value,14,FW_BOLD,cx-55,230+dy,110,20,green);
+        labels_.draw(dc,shortTitle,12,FW_BOLD,cx-half,101+dy,2*half,17,white);
+        labels_.draw(dc,value,14,FW_BOLD,cx-half,230+dy,2*half,20,green);
 #else
         labels_.draw(dc,title,13,FW_BOLD,cx-84,72+dy,168,19,white);
         labels_.draw(dc,value,15,FW_BOLD,cx-84,265+dy,168,24,green);
 #endif
     }
-#ifdef FORGE_HYBRID_LAYOUT
+#if defined(FORGE_LIVE_LAYOUT)
+    labels_.draw(dc,L"21 AUTOMATABLE CONTROLS  /  ORIGINAL EQ, COMP & COLOR",12,FW_NORMAL,20,H-61,W-40,19,muted,DT_LEFT);
+#elif defined(FORGE_HYBRID_LAYOUT)
     labels_.draw(dc,L"FIXED RESEARCH:  TPT EQ / LUT COMP / ADAA COLOR",12,FW_NORMAL,20,459,W-40,22,muted,DT_LEFT);
 #endif
     labels_.draw(dc,L"DRAG / SCROLL  |  DOUBLE-CLICK TO RESET",11,FW_NORMAL,20,H-42,W-220,27,muted,DT_LEFT);

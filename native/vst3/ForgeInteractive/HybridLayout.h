@@ -1,0 +1,38 @@
+#pragma once
+#include "GeneratedControls.h"
+#include "GeneratedIdentity.h"
+namespace forge_layout {
+#ifdef FORGE_LIVE_LAYOUT
+static_assert(forge_generated::controlCount==21);
+inline constexpr int W=1200,H=720,columns=3,panelWidth=380,pitchX=390,half=45;
+inline constexpr float knobScale=.48f;
+#else
+static_assert(forge_generated::controlCount==13);
+inline constexpr int W=980,H=520,columns=2,panelWidth=460,pitchX=480,half=55;
+inline constexpr float knobScale=.62f;
+#endif
+inline constexpr unsigned modules=sizeof(forgeModules)/sizeof(forgeModules[0]);
+constexpr unsigned moduleOf(unsigned slot){
+    for(unsigned i=0;i<modules;++i)if(slot>=forgeModules[i].first&&slot<forgeModules[i].first+forgeModules[i].count)return i;
+    return modules;
+}
+constexpr int panelX(unsigned g){return 20+pitchX*static_cast<int>(g%columns);}
+constexpr int panelY(unsigned g){return 68+200*static_cast<int>(g/columns);}
+constexpr int center(unsigned slot){
+    const auto g=moduleOf(slot);const auto& m=forgeModules[g];
+    return panelX(g)+panelWidth*static_cast<int>(2*(slot-m.first)+1)/static_cast<int>(2*m.count);
+}
+constexpr int rowY(unsigned slot){return panelY(moduleOf(slot))-68;}
+constexpr bool valid(){
+    unsigned next=0;
+    for(unsigned g=0;g<modules;++g){
+        if(forgeModules[g].first!=next||forgeModules[g].count==0||forgeModules[g].count>4||
+           panelX(g)+panelWidth>W||panelY(g)+190>H-42)return false;
+        for(unsigned i=next+1;i<next+forgeModules[g].count;++i)
+            if(center(i)-center(i-1)<2*half)return false;
+        next+=forgeModules[g].count;
+    }
+    return next==forge_generated::controlCount;
+}
+static_assert(valid(),"Generated modules overlap, exceed the viewport or omit a control");
+}

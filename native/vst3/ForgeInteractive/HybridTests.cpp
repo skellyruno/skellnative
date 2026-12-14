@@ -3,6 +3,7 @@
 #include "GeneratedIdentity.h"
 #include "InteractiveContract.h"
 #include "HybridHostApi.h"
+#include "HybridLayout.h"
 #include "pluginterfaces/vst/ivstaudioprocessor.h"
 #include "public.sdk/source/vst/hosting/parameterchanges.h"
 #include "pluginterfaces/vst/ivsteditcontroller.h"
@@ -153,15 +154,12 @@ static void verifyState(Instance& plugin,const Codec::Values& expected){
 static void verifyEditor(Instance& plugin,const Codec::Values& defaults){
     plugin.preset(defaults);plugin.state();auto host=owned(new GestureHost);
     require(plugin.controller->setComponentHandler(host.get())==kResultOk,"Host handler");
-    spacer_capture::Surface surface(980,520);auto view=owned(plugin.controller->createView(ViewType::kEditor));
+    spacer_capture::Surface surface(forge_layout::W,forge_layout::H);auto view=owned(plugin.controller->createView(ViewType::kEditor));
     require(view&&view->attached(surface.window,kPlatformTypeHWND)==kResultOk,"Attach vocal editor");
-    ViewRect size(0,0,980,520);require(view->onSize(&size)==kResultOk,"Resize vocal editor");
+    ViewRect size(0,0,forge_layout::W,forge_layout::H);require(view->onSize(&size)==kResultOk,"Resize vocal editor");
     spacer_capture::pump(30);auto child=GetWindow(surface.window,GW_CHILD);require(child!=nullptr,"Actual HWND");
     for(unsigned i=0;i<controlCount;++i){
-        unsigned g=0;while(g<3&&i>=forgeModules[g].first+forgeModules[g].count)++g;
-        const auto& m=forgeModules[g];
-        const int x=20+480*static_cast<int>(g%2)+460*static_cast<int>(2*(i-m.first)+1)/static_cast<int>(2*m.count);
-        const int y=173+200*static_cast<int>(g/2);
+        const int x=forge_layout::center(i),y=173+forge_layout::rowY(i);
         const int delta=defaults[i]>.8?28:-28;const auto before=host->begins;
         SendMessageW(child,WM_LBUTTONDOWN,MK_LBUTTON,MAKELPARAM(x,y));
         SendMessageW(child,WM_MOUSEMOVE,MK_LBUTTON,MAKELPARAM(x,y+delta));
@@ -174,7 +172,7 @@ static void verifyEditor(Instance& plugin,const Codec::Values& defaults){
     }
     require(view->removed()==kResultOk&&GetWindow(surface.window,GW_CHILD)==nullptr,"Remove view");
     require(plugin.controller->setComponentHandler(nullptr)==kResultOk,"Clear handler");
-    std::cout<<"PASS: 39 real HWND gestures\n";
+    std::cout<<"PASS: "<<3*controlCount<<" real HWND gestures\n";
 }
 template<class T> void check(Instance& plugin,double rate,int32 block,const Codec::Values& initial){
     constexpr bool f32=std::is_same_v<T,float>;
@@ -196,21 +194,36 @@ template<class T> void check(Instance& plugin,double rate,int32 block,const Code
     auto values=initial;
     for(unsigned i=0;i<controlCount;++i)restore[i]={0,controls[i].id,values[i]};
     require(reference(0,restore.data(),static_cast<unsigned>(restore.size()))==1,"Reference preset");
-    ParameterChanges changes(static_cast<int32>(controlCount));const unsigned mix=index("echo--mix");
+    ParameterChanges changes(static_cast<int32>(controlCount));
+#ifndef FORGE_LIVE_LAYOUT
+    const unsigned mix=index("echo--mix");
+#endif
     double energy=0.,tail=0.;const int passes=std::max(12,static_cast<int>(rate*.3/block));
     for(int pass=0;pass<passes;++pass){
         changes.clearQueue();d.inputParameterChanges=nullptr;ib.silenceFlags=0;
         for(int i=0;i<block;++i){const auto x=pass<passes/2?.18*std::sin(6.283185307179586*217.*(double(pass)*block+i)/rate):0.;
             l[i]=T(x);r[i]=T(x*.65);}
         if(pass==1)l[0]=std::numeric_limits<T>::quiet_NaN();
-        ForgeHybridEvent e{static_cast<std::uint32_t>(block/2),controls[mix].id,.65};unsigned n=0;
-        if(pass==2){int32 q=0;auto* queue=changes.addParameterData(e.id,q);
-            require(queue&&queue->addPoint(static_cast<int32>(e.offset),e.value,q)==kResultOk,"Host queue");
-            d.inputParameterChanges=&changes;values[mix]=e.value;n=1;}
+        std::array<ForgeHybridEvent,controlCount> events{};unsigned n=0;
+        if(pass==2){
+#ifdef FORGE_LIVE_LAYOUT
+            for(unsigned i=0;i<controlCount;++i){
+                const auto v=values[i]>.5?.2:.8;
+                events[n++]={static_cast<std::uint32_t>(block/2),controls[i].id,v};values[i]=v;
+            }
+#else
+            events[n++]={static_cast<std::uint32_t>(block/2),controls[mix].id,.65};values[mix]=.65;
+#endif
+            for(unsigned i=0;i<n;++i){
+                int32 q=0;auto* queue=changes.addParameterData(events[i].id,q);
+                require(queue&&queue->addPoint(static_cast<int32>(events[i].offset),events[i].value,q)==kResultOk,"Host queue");
+            }
+            d.inputParameterChanges=&changes;
+        }
         if(pass==4){values=initial;plugin.preset(values);
             require(reference(0,restore.data(),static_cast<unsigned>(restore.size()))==1,"Reference active restore");}
         require(plugin.audio->process(d)==kResultOk,"Loaded vocal processor");
-        require(reference(block,&e,n)==1,"Separate linked runtime reference");
+        require(reference(block,events.data(),n)==1,"Separate linked runtime reference");
         for(int i=0;i<block;++i){
             require(std::isfinite(a[i])&&std::isfinite(b[i])&&std::abs(double(a[i])-double(aa[i]))<(f32?2e-6:1e-10)&&
                     std::abs(double(b[i])-double(bb[i]))<(f32?2e-6:1e-10),"Loaded binary / generated runtime parity");
@@ -240,7 +253,7 @@ int main(int argc,char** argv){
             }
             const auto defaults=preset(presets,"factory-default");
             verifyEditor(plugin,defaults);
-            spacer_capture::captureScales(*plugin.controller,std::filesystem::path(argv[3])/"vocal",980,520);
+            spacer_capture::captureScales(*plugin.controller,std::filesystem::path(argv[3])/"vocal",forge_layout::W,forge_layout::H);
         }
         PluginContextFactory::instance().setPluginContext(nullptr);
         std::cout<<"PASS: 48 loaded vocal-suite cases, backend latency, automation, state and real captures\n";return EXIT_SUCCESS;

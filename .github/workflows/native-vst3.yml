@@ -373,3 +373,42 @@ jobs:
           path: forge-vocal-package/
           if-no-files-found: error
           retention-days: 30
+
+      - uses: actions/checkout@v5
+        with:
+          repository: skellyruno/skellforge
+          ref: f205bb20ca77134bf0ae60c2fd80bf65380f2616
+          path: references/forge-live
+          persist-credentials: false
+      - name: Configure and compile latency-bearing Forge live vocal suite
+        shell: pwsh
+        run: |
+          cmake -S native/vst3 -B native/vst3/build-public "-DSKELLFORGE_LIVE_SOURCE=$PWD/references/forge-live" "-DSKELLFORGE_CORE_SOURCE=$PWD/references/forge-core" "-DSKELLFORGE_FLANG_SOURCE=$PWD/references/forge-flang"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build native/vst3/build-public --target SkellForgeVocalLiveBinaryTests --config Release --parallel 4
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Qualify loaded live vocal suite and actual editor
+        run: ctest --test-dir native/vst3/build-public -C Release -R "^SkellForgeVocalLiveBinaryTests$" --output-on-failure --no-tests=error
+      - name: Upload actual live vocal suite editor captures
+        uses: actions/upload-artifact@v7
+        with:
+          name: SkellForge-Vocal-Suite-Live-Real-Windows-UI
+          path: native/vst3/build-public/forge-live-screenshots/*.bmp
+          if-no-files-found: error
+          retention-days: 14
+      - name: Full official live vocal suite validator (no unsupported-rate exemption)
+        run: ctest --test-dir native/vst3/build-public -C Release -R "^SkellForgeVocalLiveOfficialValidator$" --output-on-failure --no-tests=error
+      - name: Package qualified live vocal suite
+        shell: pwsh
+        run: |
+          python -c "import os; from tools.package_public_vst3 import package; package('native/vst3/build-public/VST3/Release','forge-live-package',os.environ['GITHUB_SHA'],os.environ['GITHUB_RUN_ID'],('Skell Forge Vocal Suite Live DEV.vst3',))"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Copy-Item native/vst3/build-public/forge-live/manifest.json forge-live-package/generated-contract.json
+          Copy-Item native/vst3/build-public/forge-live/presets forge-live-package/presets -Recurse
+      - name: Upload qualified live vocal suite
+        uses: actions/upload-artifact@v7
+        with:
+          name: SkellForge-Vocal-Suite-Live-DEV-Windows-x64
+          path: forge-live-package/
+          if-no-files-found: error
+          retention-days: 30
