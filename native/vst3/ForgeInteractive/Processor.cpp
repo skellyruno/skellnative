@@ -64,6 +64,11 @@ public:
     tresult PLUGIN_API setupProcessing(ProcessSetup& setup) override {
         if(setup.maxSamplesPerBlock<=0||setup.maxSamplesPerBlock>1048576||
            (setup.symbolicSampleSize!=kSample32&&setup.symbolicSampleSize!=kSample64))return kInvalidArgument;
+#ifdef FORGE_HYBRID_LAYOUT
+        // Reject unsupported rates before mutating the SDK setup or releasing
+        // a previously valid graph; the pinned pitch backend clamps internally.
+        if(!std::isfinite(setup.sampleRate)||setup.sampleRate<8000.||setup.sampleRate>192000.)return kResultFalse;
+#endif
         const auto result=AudioEffect::setupProcessing(setup);
         if(result!=kResultOk)return result;
         if(!prepare()){releaseGraph();return kResultFalse;}

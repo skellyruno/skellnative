@@ -186,7 +186,7 @@ template<class T> void check(Instance& plugin,double rate,int32 block,const Code
     ProcessData d{};d.processMode=kOffline;d.symbolicSampleSize=f32?kSample32:kSample64;d.numSamples=block;
     d.numInputs=d.numOutputs=1;d.inputs=&ib;d.outputs=&ob;
     auto reference=[&](std::size_t n,const ForgeHybridEvent* events,unsigned count){
-        if constexpr(f32)return forge_host_process32(ref.get(),ri,ro,n,events,count);
+        if constexpr(std::is_same_v<T,float>)return forge_host_process32(ref.get(),ri,ro,n,events,count);
         else return forge_host_process64(ref.get(),ri,ro,n,events,count);
     };
     std::array<ForgeHybridEvent,controlCount> restore{};
