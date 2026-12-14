@@ -6,10 +6,10 @@ This is an **experimental stereo-only, headless, fixed-control effect**, not a g
 
 Prompt: `Create a stereo effect: gain -6 dB, lowpass 3.5 kHz, saturation 1.7.`
 
-Forge checkout: `ca13e3ebc119697b7af0313078b74a0077591415` (four imported Python files pinned by normalized SHA-256).
-Generated C++ SHA-256: `fc248acebfee90484f8c00d31be04bc32836cbcb76ed7b86d7dbe87694eeb3bf`.
+Forge checkout: `349035bdb4a465dadf53f29f77f00e8be3d508fd` (four imported Python files pinned by normalized SHA-256).
+Generated C++ SHA-256: `aedf1f9be1706b036523ac1b3e238889f9f783ac7d3b36fafd8c9a8815f46679`.
 
-Generation runs off the audio thread from the verified source. The controller and processor only accept the immutable graph-state token. A changed prompt must receive a different DEV product identity and its own qualification.
+Generation runs off the audio thread from the verified source. The controller and processor only accept the immutable graph-state token. The token retains the original source fingerprint fc248acebfee90484f8c00d31be04bc32836cbcb76ed7b86d7dbe87694eeb3bf for compatibility: V7 only changes the accepted sample-rate interval, not the DSP equations or graph. The new generated-source fingerprint above remains independently verified. The pilot opts into 1000–2000000 Hz including the official validator's nonstandard rates; existing PreparedGraph callers retain their previous bounds. A changed prompt must receive a different DEV product identity and its own qualification.
 
 ## Build and verify
 

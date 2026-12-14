@@ -176,7 +176,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           repository: skellyruno/skellforge
-          ref: ca13e3ebc119697b7af0313078b74a0077591415
+          ref: 349035bdb4a465dadf53f29f77f00e8be3d508fd
           path: references/forge-v5
           persist-credentials: false
       - name: Configure public plugins from local pinned sources

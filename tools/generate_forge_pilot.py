@@ -8,12 +8,12 @@ import tempfile
 
 PINS = {
     "__init__.py": "85e2ed332ed8a8f1f125da25e63d4b01829a8f08e846e8ed7d311d60ec5a66d4",
-    "factory_dsp.py": "345ec9351f5bf8cca214e219dc669943cdc3c5170e3d8d47492f2ce275edaac4",
+    "factory_dsp.py": "ffb8e7d570c869d113408c681259eea395bbe2699b4cfb3743ae24cc270d1181",
     "factory_v2.py": "53a34b53e90f59ccf53933545ed475122b6a1004ae4a94ce951a5a9821510170",
     "factory_prompt.py": "542afb621a0e7e2f35e4962fb279d246093f5913d010e2f78f0814fccae97feb",
 }
 PROMPT = "Create a stereo effect: gain -6 dB, lowpass 3.5 kHz, saturation 1.7."
-GRAPH_SHA = "fc248acebfee90484f8c00d31be04bc32836cbcb76ed7b86d7dbe87694eeb3bf"
+GRAPH_SHA = "aedf1f9be1706b036523ac1b3e238889f9f783ac7d3b36fafd8c9a8815f46679"
 
 def normalized(path):
     return path.read_text(encoding="utf-8").encode("utf-8")

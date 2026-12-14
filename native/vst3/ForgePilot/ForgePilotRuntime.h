@@ -21,7 +21,7 @@ public:
             std::vector<float> zeros32(frames, 0.f);
             std::vector<double> zeros64(frames, 0.);
             if (!graph_.prepare({1, forge_create, forge_destroy, forge_process_planar32,
-                                forge_process_planar64}, rate, 2, frames)) return false;
+                                forge_process_planar64}, rate, 2, frames, true)) return false;
             zeros32_.swap(zeros32);
             zeros64_.swap(zeros64);
             return true;

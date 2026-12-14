@@ -5,6 +5,7 @@
 #include "public.sdk/source/vst/hosting/hostclasses.h"
 #include "public.sdk/source/vst/hosting/module.h"
 #include "public.sdk/source/vst/hosting/plugprovider.h"
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cmath>
@@ -95,7 +96,7 @@ template<class T> void check(Instance& plugin,double rate,int32 frames) {
     data.numSamples=frames;
     std::array<double,2> z{};
     const auto gain=std::pow(10.,-6./20.);
-    const auto coef=-std::expm1(-6.283185307179586*3500./rate);
+    const auto coef=-std::expm1(-6.283185307179586*std::min(3500.,rate*.49)/rate);
     for(int pass=0;pass<12;++pass) {
         const bool quiet=pass>=8;
         ib.silenceFlags=quiet?3:2;
@@ -129,7 +130,7 @@ int main(int argc,char** argv) {
         {
             Instance plugin(argv[1]);
             plugin.state();
-            for(double rate:{44100.,48000.,96000.,192000.})
+            for(double rate:{1000.,1234.568,44100.,48000.,96000.,192000.,384000.,1234567.8,2000000.})
                 for(int32 block:{1,17,256,1024}) {
                     check<float>(plugin,rate,block);
                     check<double>(plugin,rate,block);
@@ -137,7 +138,7 @@ int main(int argc,char** argv) {
             plugin.state();
         }
         PluginContextFactory::instance().setPluginContext(nullptr);
-        std::cout<<"PASS: loaded VST3, 32 rate/block/precision cases, state identity, zero latency, silent-input tails\n";
+        std::cout<<"PASS: loaded VST3, 72 rate/block/precision cases, state identity, zero latency, silent-input tails\n";
         return EXIT_SUCCESS;
     } catch(const std::exception& e) {
         std::cerr<<e.what()<<'\n';

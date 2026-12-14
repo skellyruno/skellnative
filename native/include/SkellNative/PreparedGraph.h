@@ -30,9 +30,11 @@ public:
     PreparedGraph& operator=(const PreparedGraph&) = delete;
     ~PreparedGraph() { release(); }
 
-    bool prepare(GeneratedGraphApi api, double rate, unsigned channels, std::size_t maxFrames) noexcept {
+    bool prepare(GeneratedGraphApi api, double rate, unsigned channels, std::size_t maxFrames,
+                 bool extendedRate = false) noexcept {
         if (api.version != 1 || !api.create || !api.destroy || !api.process32 || !api.process64 ||
-            !std::isfinite(rate) || rate < 8000.0 || rate > 384000.0 ||
+            !std::isfinite(rate) || rate < (extendedRate ? 1000.0 : 8000.0) ||
+            rate > (extendedRate ? 2000000.0 : 384000.0) ||
             (channels != 1 && channels != 2) || !maxFrames || maxFrames > 1048576)
             return false;
         void* next = api.create(rate);
