@@ -23,8 +23,23 @@ using namespace Steinberg::Vst;
 using namespace forge_generated;
 using namespace skelldraw;
 using Codec=forgehost::State<controlCount>;
-constexpr int W=600,H=340;
-static constexpr int center(unsigned i){return 110+190*static_cast<int>(i);}
+static_assert(controlCount>=1&&controlCount<=8,"This native editor supports one or two rows of controls");
+constexpr unsigned columns=controlCount<4?static_cast<unsigned>(controlCount):4u;
+constexpr unsigned rows=(static_cast<unsigned>(controlCount)+columns-1)/columns;
+constexpr int W=30+190*static_cast<int>(columns),H=340+240*static_cast<int>(rows-1);
+static constexpr int center(unsigned slot){return 110+190*static_cast<int>(slot%columns);}
+static constexpr int rowY(unsigned slot){return 240*static_cast<int>(slot/columns);}
+static constexpr unsigned parameterAt(unsigned slot){
+#ifdef FORGE_PARALLEL_LAYOUT
+    return forgeDisplayOrder[slot];
+#else
+    return slot;
+#endif
+}
+static unsigned slotOf(unsigned parameter) noexcept {
+    for(unsigned i=0;i<controlCount;++i)if(parameterAt(i)==parameter)return i;
+    return 0;
+}
 static double plain(const Control& p,double n) noexcept {
     n=std::clamp(std::isfinite(n)?n:p.normalizedDefault,0.,1.);
     if(n==p.normalizedDefault)return p.initial;
@@ -77,7 +92,7 @@ public:
     }
     tresult PLUGIN_API canResize()override{return kResultTrue;}
     tresult PLUGIN_API checkSizeConstraint(ViewRect* r)override{
-        if(!r)return kInvalidArgument;const auto w=std::clamp(static_cast<int>(r->getWidth()),480,1200);
+        if(!r)return kInvalidArgument;const auto w=std::clamp(static_cast<int>(r->getWidth()),W*4/5,W*2);
         r->right=r->left+w;r->bottom=r->top+w*H/W;return kResultTrue;
     }
     tresult PLUGIN_API onWheel(float distance)override{
@@ -105,13 +120,13 @@ private:
         return {x*W/std::max(1,static_cast<int>(r.right)),y*H/std::max(1,static_cast<int>(r.bottom))};
     }
     static unsigned hit(Point p)noexcept{
-        for(unsigned i=0;i<controlCount;++i)if(Rect{center(i)-86,93,172,174}.contains(p))return i;
+        for(unsigned slot=0;slot<controlCount;++slot)if(Rect{center(slot)-86,93+rowY(slot),172,174}.contains(p))return parameterAt(slot);
         return static_cast<unsigned>(controlCount);
     }
     Controller& owner_;Delegate delegate_;
     GeneratedKnobs<Control,controlCount,Delegate> knobs_;
     HWND window_=nullptr;WNDPROC previous_=nullptr;
-    unsigned focus_=0;int startY_=0;bool drag_=false;
+    unsigned focus_=parameterAt(0);int startY_=0;bool drag_=false;
     std::array<double,controlCount> last_{};
     win32::LabelFontCache labels_;win32::KnobPens pens_;
     HDC buffer_=nullptr;HBITMAP bitmap_=nullptr;HGDIOBJ old_=nullptr;int bw_=0,bh_=0;
@@ -188,7 +203,7 @@ LRESULT Editor::dispatch(HWND hwnd,UINT m,WPARAM w,LPARAM l){
         POINT p{GET_X_LPARAM(l),GET_Y_LPARAM(l)};ScreenToClient(hwnd,&p);
         auto i=hit(logical(p.x,p.y));if(i<controlCount){focus_=i;onWheel(static_cast<float>(GET_WHEEL_DELTA_WPARAM(w))/WHEEL_DELTA);}return 0;
     }
-    case WM_KEYDOWN:if(w==VK_LEFT||w==VK_RIGHT){focus_=(focus_+(w==VK_RIGHT?1:controlCount-1))%controlCount;redraw();return 0;}
+    case WM_KEYDOWN:if(w==VK_LEFT||w==VK_RIGHT){focus_=parameterAt(static_cast<unsigned>((slotOf(focus_)+(w==VK_RIGHT?1:controlCount-1))%controlCount));redraw();return 0;}
         if(w==VK_UP||w==VK_DOWN){onWheel(w==VK_UP?1.f:-1.f);return 0;}break;
     case WM_NCDESTROY:{finish();KillTimer(hwnd,17);freeBuffer();auto prior=previous_;window_=nullptr;previous_=nullptr;
         SetWindowLongPtrW(hwnd,GWLP_USERDATA,0);return prior?CallWindowProcW(prior,hwnd,m,w,l):DefWindowProcW(hwnd,m,w,l);}
@@ -209,24 +224,29 @@ void Editor::paint(HWND hwnd,HDC screen)noexcept{
     const COLORREF green=RGB(141,255,68),muted=RGB(142,157,143),white=RGB(241,246,240);
     fill(dc,0,0,W,H,RGB(8,11,10));fill(dc,0,0,W,3,green);
     labels_.draw(dc,L"SKELL FORGE",26,FW_BOLD,20,14,280,38,white,DT_LEFT);
-    labels_.draw(dc,L"NATIVE / GRAPH DEV",12,FW_NORMAL,350,18,230,30,green,DT_RIGHT);
-    line(dc,20,58,580,58,RGB(57,77,64));
-    for(unsigned i=0;i<controlCount;++i){
-        const int cx=center(i);const auto& p=controls[i];const double n=delegate_.get(p.id);last_[i]=n;
-        fill(dc,cx-87,68,174,224,RGB(15,22,18));
-        if(i==focus_)line(dc,cx-87,68,cx+87,68,green);
-        SetWindowOrgEx(dc,237-cx,-22,nullptr);knob(dc,static_cast<float>(n),green,&pens_);SetWindowOrgEx(dc,0,0,nullptr);
+    #ifdef FORGE_PARALLEL_LAYOUT
+    labels_.draw(dc,L"PARALLEL COLOR / DEV",12,FW_NORMAL,W-250,18,230,30,green,DT_RIGHT);
+#else
+    labels_.draw(dc,L"NATIVE / GRAPH DEV",12,FW_NORMAL,W-250,18,230,30,green,DT_RIGHT);
+#endif
+    line(dc,20,58,W-20,58,RGB(57,77,64));
+    for(unsigned slot=0;slot<controlCount;++slot){
+        const unsigned i=parameterAt(slot);const int cx=center(slot),dy=rowY(slot);
+        const auto& p=controls[i];const double n=delegate_.get(p.id);last_[i]=n;
+        fill(dc,cx-87,68+dy,174,224,RGB(15,22,18));
+        if(i==focus_)line(dc,cx-87,68+dy,cx+87,68+dy,green);
+        SetWindowOrgEx(dc,237-cx,-22-dy,nullptr);knob(dc,static_cast<float>(n),green,&pens_);SetWindowOrgEx(dc,0,0,nullptr);
         wchar_t title[64]{},unit[16]{},value[64]{};
         for(unsigned j=0;j<63&&p.title[j];++j)title[j]=static_cast<wchar_t>(p.title[j]);
         for(unsigned j=0;j<15&&p.unit[j];++j)unit[j]=static_cast<wchar_t>(p.unit[j]);
         const double physical=plain(p,n);
         if(p.logarithmic&&physical>=1000)std::swprintf(value,64,L"%.2f kHz",physical/1000.);
         else std::swprintf(value,64,L"%.2f %ls",physical,unit);
-        labels_.draw(dc,title,13,FW_BOLD,cx-84,72,168,19,white);
-        labels_.draw(dc,value,15,FW_BOLD,cx-84,265,168,24,green);
+        labels_.draw(dc,title,13,FW_BOLD,cx-84,72+dy,168,19,white);
+        labels_.draw(dc,value,15,FW_BOLD,cx-84,265+dy,168,24,green);
     }
-    labels_.draw(dc,L"DRAG / SCROLL  |  DOUBLE-CLICK TO RESET",11,FW_NORMAL,20,298,380,27,muted,DT_LEFT);
-    labels_.draw(dc,L"JUCE-FREE VST3",11,FW_NORMAL,410,298,170,27,muted,DT_RIGHT);
+    labels_.draw(dc,L"DRAG / SCROLL  |  DOUBLE-CLICK TO RESET",11,FW_NORMAL,20,H-42,W-220,27,muted,DT_LEFT);
+    labels_.draw(dc,L"JUCE-FREE VST3",11,FW_NORMAL,W-190,H-42,170,27,muted,DT_RIGHT);
     SetMapMode(dc,MM_TEXT);SetWindowOrgEx(dc,0,0,nullptr);SetViewportOrgEx(dc,0,0,nullptr);
     BitBlt(screen,0,0,width,height,dc,0,0,SRCCOPY);
 }

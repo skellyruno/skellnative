@@ -361,3 +361,5 @@ endif()
 include("${CMAKE_CURRENT_LIST_DIR}/ForgePilot/Pilot.cmake")
 
 include("${CMAKE_CURRENT_LIST_DIR}/ForgeInteractive/Interactive.cmake")
+
+include("${CMAKE_CURRENT_LIST_DIR}/ForgeInteractive/Parallel.cmake")

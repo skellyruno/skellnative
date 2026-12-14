@@ -185,10 +185,16 @@ jobs:
           ref: f690378e7c74d744e93eba5f62e508233e307249
           path: references/forge-interactive
           persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: skellyruno/skellforge
+          ref: 9af642aff8f9eae113ba97d9f48953ff95f04918
+          path: references/forge-parallel
+          persist-credentials: false
       - name: Configure public plugins from local pinned sources
         shell: pwsh
         run: |
-          cmake -S native/vst3 -B native/vst3/build-public -A x64 -DSKELLNATIVE_BUILD_MINI=OFF -DSKELLNATIVE_BUILD_SPACER=ON -DSKELLNATIVE_BUILD_SNAP=ON "-DSKELLNATIVE_STEINBERG_SDK=$PWD/.skell-build-deps/sdk" "-DSKELLNATIVE_SKELLLANG_SOURCE=$PWD/.skell-build-deps/lang" "-DSKELLNATIVE_SPACER_SOURCE=$PWD/.skell-build-deps/spacer" "-DSKELLNATIVE_SNAP_SOURCE=$PWD/.skell-build-deps/snap" "-DSKELLNATIVE_PORT_LANG_SOURCE=$PWD/references/port-lang" "-DSKELLFORGE_SOURCE=$PWD/references/forge-v5" "-DSKELLFORGE_INTERACTIVE_SOURCE=$PWD/references/forge-interactive" -DFETCHCONTENT_FULLY_DISCONNECTED=ON
+          cmake -S native/vst3 -B native/vst3/build-public -A x64 -DSKELLNATIVE_BUILD_MINI=OFF -DSKELLNATIVE_BUILD_SPACER=ON -DSKELLNATIVE_BUILD_SNAP=ON "-DSKELLNATIVE_STEINBERG_SDK=$PWD/.skell-build-deps/sdk" "-DSKELLNATIVE_SKELLLANG_SOURCE=$PWD/.skell-build-deps/lang" "-DSKELLNATIVE_SPACER_SOURCE=$PWD/.skell-build-deps/spacer" "-DSKELLNATIVE_SNAP_SOURCE=$PWD/.skell-build-deps/snap" "-DSKELLNATIVE_PORT_LANG_SOURCE=$PWD/references/port-lang" "-DSKELLFORGE_SOURCE=$PWD/references/forge-v5" "-DSKELLFORGE_INTERACTIVE_SOURCE=$PWD/references/forge-interactive" "-DSKELLFORGE_PARALLEL_SOURCE=$PWD/references/forge-parallel" -DFETCHCONTENT_FULLY_DISCONNECTED=ON
       - name: Compile actual public native VST3s and regression executables
         shell: pwsh
         run: |
@@ -290,5 +296,27 @@ jobs:
         with:
           name: SkellForge-Interactive-Real-Windows-UI
           path: native/vst3/build-public/forge-screenshots/*.bmp
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Package separate explicit graph Forge DEV plugin
+        shell: pwsh
+        run: |
+          python -c "import os; from tools.package_public_vst3 import package; package('native/vst3/build-public/VST3/Release','forge-parallel-package',os.environ['GITHUB_SHA'],os.environ['GITHUB_RUN_ID'],('Skell Forge Parallel Color DEV.vst3',))"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Copy-Item native/vst3/build-public/forge-parallel/manifest.json forge-parallel-package/generated-contract.json
+          Copy-Item native/vst3/build-public/forge-parallel/presets forge-parallel-package/presets -Recurse
+      - name: Upload validated explicit graph Forge VST3
+        uses: actions/upload-artifact@v7
+        with:
+          name: SkellForge-Parallel-Color-DEV-Windows-x64
+          path: forge-parallel-package/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Upload actual parallel Forge editor captures
+        uses: actions/upload-artifact@v7
+        with:
+          name: SkellForge-Parallel-Color-Real-Windows-UI
+          path: native/vst3/build-public/forge-parallel-screenshots/*.bmp
           if-no-files-found: error
           retention-days: 14

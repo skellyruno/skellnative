@@ -9,9 +9,12 @@ Steinberg::FUnknown* createProcessor(void*);
 Steinberg::FUnknown* createController(void*);
 }
 using namespace Steinberg;using namespace Steinberg::Vst;
+#ifndef FORGE_PLUGIN_NAME
+#define FORGE_PLUGIN_NAME "Skell Forge Interactive DEV"
+#endif
 BEGIN_FACTORY_DEF("Skell Audio","https://skellyr.uno","info@skellyr.uno",2)
 DEF_CLASS(Skelly::ForgeInteractive::kProcessor,PClassInfo::kManyInstances,kVstAudioEffectClass,
- "Skell Forge Interactive DEV",Vst::kDistributable,"Fx|Filter","0.1.0",kVstVersionString,Skelly::ForgeInteractive::createProcessor,nullptr)
+ FORGE_PLUGIN_NAME,Vst::kDistributable,"Fx|Filter","0.1.0",kVstVersionString,Skelly::ForgeInteractive::createProcessor,nullptr)
 DEF_CLASS(Skelly::ForgeInteractive::kController,PClassInfo::kManyInstances,kVstComponentControllerClass,
- "Skell Forge Interactive DEV Edit",0,"","0.1.0",kVstVersionString,Skelly::ForgeInteractive::createController,nullptr)
+ FORGE_PLUGIN_NAME " Edit",0,"","0.1.0",kVstVersionString,Skelly::ForgeInteractive::createController,nullptr)
 END_FACTORY
