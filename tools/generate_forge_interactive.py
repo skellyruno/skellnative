@@ -43,10 +43,12 @@ def generate(source, dest):
         fp=bytes.fromhex(manifest["state_fingerprint"])
         if len(fp)!=32 or len(manifest["parameters"])!=3:
             raise ValueError("Unexpected state contract")
-        def words(s): return ",".join("0x"+s[i:i+8] for i in range(0,32,8))
-        ids=("#pragma once\n#include <array>\n"
-             "#define FORGE_PROCESSOR_UID "+words(CLASS_IDS[0])+"\n"
-             "#define FORGE_CONTROLLER_UID "+words(CLASS_IDS[1])+"\n"
+        # MSVC's traditional preprocessor cannot reliably expand a comma-list
+        # macro into DECLARE_UID's arguments. Emit one token per SDK argument.
+        defs="".join(f"#define FORGE_{role}_UID_{i} 0x{uid[8*i:8*i+8]}\n"
+                     for role,uid in zip(("PROCESSOR","CONTROLLER"),CLASS_IDS)
+                     for i in range(4))
+        ids=("#pragma once\n#include <array>\n"+defs+
              "inline constexpr std::array<unsigned char,32> forgeFingerprint{"
              +",".join(map(str,fp))+"};\n")
         dest.mkdir(parents=True,exist_ok=True)

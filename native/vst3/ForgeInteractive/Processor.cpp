@@ -19,10 +19,8 @@ namespace Skelly::ForgeInteractive {
 using namespace Steinberg;
 using namespace Steinberg::Vst;
 using namespace forge_generated;
-#define FORGE_DECLARE_UID(name, ...) DECLARE_UID(name,__VA_ARGS__)
-static FORGE_DECLARE_UID(kProcessor,FORGE_PROCESSOR_UID);
-static FORGE_DECLARE_UID(kController,FORGE_CONTROLLER_UID);
-#undef FORGE_DECLARE_UID
+static DECLARE_UID(kProcessor,FORGE_PROCESSOR_UID_0,FORGE_PROCESSOR_UID_1,FORGE_PROCESSOR_UID_2,FORGE_PROCESSOR_UID_3);
+static DECLARE_UID(kController,FORGE_CONTROLLER_UID_0,FORGE_CONTROLLER_UID_1,FORGE_CONTROLLER_UID_2,FORGE_CONTROLLER_UID_3);
 using Codec=forgehost::State<controlCount>;
 using Values=Codec::Values;
 inline Values defaults() noexcept {
@@ -96,7 +94,8 @@ public:
         const auto frames=static_cast<std::size_t>(data.numSamples);
         if(frames&&(!graph_||data.numSamples>processSetup.maxSamplesPerBlock||data.symbolicSampleSize!=processSetup.symbolicSampleSize||
                     !data.inputs||!data.outputs||data.numInputs!=1||data.numOutputs!=1))return kInvalidArgument;
-        if(frames&&(data.inputs[0].numChannels!=2||data.outputs[0].numChannels!=2))return kInvalidArgument;
+        const bool inactive=frames&&data.inputs[0].numChannels==0&&data.outputs[0].numChannels==0;
+        if(frames&&!inactive&&(data.inputs[0].numChannels!=2||data.outputs[0].numChannels!=2))return kInvalidArgument;
         events_.clear();
         Values requested{};std::uint64_t version=0;
         const bool restore=pending_.read(requested,version)&&version!=applied_.load();
@@ -124,6 +123,13 @@ public:
         bool ok=true;
         if(!frames) {
             if(graph_)ok=forge_automate64(graph_,nullptr,nullptr,2,0,sorted,n)==1;
+        } else if(inactive) {
+            // No audio buses active: retain DSP history and consume parameter
+            // changes, rather than reading absent host buffers.
+            for(unsigned i=0;i<n&&ok;++i) {
+                ForgeEvent e=sorted[i];e.offset=0;
+                ok=forge_automate64(graph_,nullptr,nullptr,2,0,&e,1)==1;
+            }
         } else {
             auto& in=data.inputs[0];auto& out=data.outputs[0];std::uint64_t silence=0;
             ok=data.symbolicSampleSize==kSample32

@@ -3,10 +3,8 @@
 #include "GeneratedIdentity.h"
 #include "public.sdk/source/main/pluginfactory_constexpr.h"
 namespace Skelly::ForgeInteractive {
-#define FORGE_DECLARE_UID(name, ...) DECLARE_UID(name,__VA_ARGS__)
-static FORGE_DECLARE_UID(kProcessor,FORGE_PROCESSOR_UID);
-static FORGE_DECLARE_UID(kController,FORGE_CONTROLLER_UID);
-#undef FORGE_DECLARE_UID
+static DECLARE_UID(kProcessor,FORGE_PROCESSOR_UID_0,FORGE_PROCESSOR_UID_1,FORGE_PROCESSOR_UID_2,FORGE_PROCESSOR_UID_3);
+static DECLARE_UID(kController,FORGE_CONTROLLER_UID_0,FORGE_CONTROLLER_UID_1,FORGE_CONTROLLER_UID_2,FORGE_CONTROLLER_UID_3);
 Steinberg::FUnknown* createProcessor(void*);
 Steinberg::FUnknown* createController(void*);
 }
