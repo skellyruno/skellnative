@@ -173,10 +173,16 @@ jobs:
           ref: c468c170e372c42679a5eb708e7c3b2f4f407b5d
           path: references/port-lang
           persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: skellyruno/skellforge
+          ref: ca13e3ebc119697b7af0313078b74a0077591415
+          path: references/forge-v5
+          persist-credentials: false
       - name: Configure public plugins from local pinned sources
         shell: pwsh
         run: |
-          cmake -S native/vst3 -B native/vst3/build-public -A x64 -DSKELLNATIVE_BUILD_MINI=OFF -DSKELLNATIVE_BUILD_SPACER=ON -DSKELLNATIVE_BUILD_SNAP=ON "-DSKELLNATIVE_STEINBERG_SDK=$PWD/.skell-build-deps/sdk" "-DSKELLNATIVE_SKELLLANG_SOURCE=$PWD/.skell-build-deps/lang" "-DSKELLNATIVE_SPACER_SOURCE=$PWD/.skell-build-deps/spacer" "-DSKELLNATIVE_SNAP_SOURCE=$PWD/.skell-build-deps/snap" "-DSKELLNATIVE_PORT_LANG_SOURCE=$PWD/references/port-lang" -DFETCHCONTENT_FULLY_DISCONNECTED=ON
+          cmake -S native/vst3 -B native/vst3/build-public -A x64 -DSKELLNATIVE_BUILD_MINI=OFF -DSKELLNATIVE_BUILD_SPACER=ON -DSKELLNATIVE_BUILD_SNAP=ON "-DSKELLNATIVE_STEINBERG_SDK=$PWD/.skell-build-deps/sdk" "-DSKELLNATIVE_SKELLLANG_SOURCE=$PWD/.skell-build-deps/lang" "-DSKELLNATIVE_SPACER_SOURCE=$PWD/.skell-build-deps/spacer" "-DSKELLNATIVE_SNAP_SOURCE=$PWD/.skell-build-deps/snap" "-DSKELLNATIVE_PORT_LANG_SOURCE=$PWD/references/port-lang" "-DSKELLFORGE_SOURCE=$PWD/references/forge-v5" -DFETCHCONTENT_FULLY_DISCONNECTED=ON
       - name: Compile actual public native VST3s and regression executables
         shell: pwsh
         run: |
@@ -244,5 +250,18 @@ jobs:
         with:
           name: SkellNative-Language-Hybrid-Windows-x64-DEV-${{ steps.package.outputs.short_sha }}
           path: language-vst3-package/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Package separately identified Forge graph DEV pilot
+        shell: pwsh
+        run: |
+          python -c "import os; from tools.package_public_vst3 import package; package('native/vst3/build-public/VST3/Release','forge-graph-package',os.environ['GITHUB_SHA'],os.environ['GITHUB_RUN_ID'],('Skell Forge Graph DEV.vst3',))"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Upload Forge fixed-prompt graph VST3 (DEV)
+        uses: actions/upload-artifact@v7
+        with:
+          name: SkellForge-Graph-DEV-Windows-x64
+          path: forge-graph-package/
           if-no-files-found: error
           retention-days: 30

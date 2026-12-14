@@ -357,3 +357,5 @@ if(SKELLNATIVE_PORT_LANG_SOURCE)
   endforeach()
   add_dependencies(SkellPublicVst3Build SkellSpacerLang SkellSnapLang)
 endif()
+
+include("${CMAKE_CURRENT_LIST_DIR}/ForgePilot/Pilot.cmake")
