@@ -15,6 +15,7 @@ extern std::array<double,capacity> initialTargets;
 struct ForgeModule { const wchar_t* title; unsigned first,count; };
 extern ForgeModule forgeModules[6];
 extern unsigned forgeModuleCount;
+extern bool forgeUnified;
 extern std::array<unsigned char,32> forgeFingerprint;
 extern Steinberg::FUID forgeProcessor,forgeController;
 extern std::string forgeName;
@@ -29,12 +30,12 @@ inline unsigned moduleOf(unsigned slot) noexcept{
     return 0;
 }
 inline int columns() noexcept{return std::min(3u,modules());}
-inline int panelWidthAt(unsigned) noexcept{return 380;}
-inline int panelX(unsigned g) noexcept{return 20+390*static_cast<int>(g%columns());}
+inline int panelWidthAt(unsigned) noexcept{return forgeUnified?480:380;}
+inline int panelX(unsigned g) noexcept{return 20+(panelWidthAt(g)+10)*static_cast<int>(g%columns());}
 inline int panelY(unsigned g) noexcept{return 68+200*static_cast<int>(g/columns());}
 inline int center(unsigned slot) noexcept{
     const auto g=moduleOf(slot);const auto& m=forgeModules[g];
-    return panelX(g)+380*static_cast<int>(2*(slot-m.first)+1)/static_cast<int>(2*m.count);
+    return panelX(g)+panelWidthAt(g)*static_cast<int>(2*(slot-m.first)+1)/static_cast<int>(2*m.count);
 }
 inline int rowY(unsigned slot) noexcept{return panelY(moduleOf(slot))-68;}
 }

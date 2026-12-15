@@ -8,6 +8,7 @@
 #include "InstantContract.h"
 #include "ForgeInstant.h"
 #include "ForgeSignalCapsule.h"
+#include "ForgeUnifiedProduct.h"
 namespace forge_generated {
 Control controls[capacity]{};
 unsigned controlCount=0;
@@ -15,18 +16,22 @@ std::array<double,capacity> initialTargets{};
 }
 ForgeModule forgeModules[6]{};
 unsigned forgeModuleCount=0;
+bool forgeUnified=false;
 std::array<unsigned char,32> forgeFingerprint{};
 Steinberg::FUID forgeProcessor,forgeController;
 std::string forgeName;
 namespace forge_layout {int W=0,H=0;}
 namespace {
-std::array<unsigned char,1352> blob{};
+std::array<unsigned char,20100> blob{};
 bool signal=false;
 std::size_t blobSize=0;
 std::once_flag once;
 bool loaded=false;
 std::uint32_t le(const unsigned char* p)noexcept{return std::uint32_t(p[0])|(std::uint32_t(p[1])<<8)|(std::uint32_t(p[2])<<16)|(std::uint32_t(p[3])<<24);}
 double dbl(const unsigned char* p)noexcept{std::uint64_t u=0;for(unsigned i=0;i<8;++i)u|=std::uint64_t(p[i])<<(8*i);double v;std::memcpy(&v,&u,8);return v;}
+std::uint32_t crc32(const unsigned char* p,std::size_t n)noexcept{
+    std::uint32_t c=0xffffffffu;for(std::size_t i=0;i<n;++i){c^=p[i];for(unsigned k=0;k<8;++k)c=(c>>1)^(0xedb88320u&(0u-(c&1u)));}return c^0xffffffffu;
+}
 struct Field{const char* title;const char* unit;double low,high;bool log;};
 constexpr Field fields[3][4]={
     {{"EQ Frequency","Hz",20.,20000.,true},{"EQ Gain","dB",-18.,18.,false},{"EQ Q","x",.25,8.,false}},
@@ -46,11 +51,39 @@ bool load(){
     // Validate the whole untrusted pack with the same native parser used for
     // graph creation. Never register a class from an invalid resource.
     signal=blobSize>=8&&std::memcmp(blob.data(),"SKFGSG01",8)==0;
-    auto* probe=signal?forge_signal_capsule_create(48000.,1,blob.data(),blobSize):forge_instant_create_blob(48000.,1,blob.data(),blobSize);
+    forgeUnified=blobSize>=8&&std::memcmp(blob.data(),"SKFGUP01",8)==0;
+    if(forgeUnified){
+        if(blobSize<224||le(blob.data()+8)!=blobSize||crc32(blob.data(),blobSize-4)!=le(blob.data()+blobSize-4)||
+           le(blob.data()+12)<1||le(blob.data()+12)>4||
+           std::memcmp(blob.data()+64,blob.data()+112,32)!=0||
+           !std::any_of(blob.begin()+16,blob.begin()+32,[](auto v){return v!=0;})||
+           !std::any_of(blob.begin()+32,blob.begin()+48,[](auto v){return v!=0;})||
+           !std::any_of(blob.begin()+48,blob.begin()+64,[](auto v){return v!=0;})||
+           std::memcmp(blob.data()+32,blob.data()+48,16)==0)return false;
+    }
+    auto* probe=forgeUnified?forge_product_create(48000.,1,blob.data()+96,blobSize-100):
+        signal?forge_signal_capsule_create(48000.,1,blob.data(),blobSize):forge_instant_create_blob(48000.,1,blob.data(),blobSize);
     if(!probe)return false;
-    if(signal)forge_signal_capsule_destroy(probe);else forge_instant_destroy(probe);
+    if(forgeUnified)forge_product_destroy(probe);else if(signal)forge_signal_capsule_destroy(probe);else forge_instant_destroy(probe);
     using namespace forge_generated;
-    if(signal){
+    if(forgeUnified){
+        static constexpr const char* labels[]={"P0","P1","P2","P3","Mix"};
+        const auto* payload=blob.data()+96;
+        forgeModuleCount=le(blob.data()+12);
+        if(le(payload+12)!=5*forgeModuleCount)return false;
+        const auto* graph=payload+48+12*5*forgeModuleCount;
+        const auto* stage=graph+12;
+        for(unsigned g=0;g<forgeModuleCount;++g){
+            forgeModules[g]={le(stage)==2?L"SPECTRAL PROGRAM":L"SIGNAL PROGRAM",controlCount,5};
+            for(unsigned i=0;i<5;++i){
+                const auto* entry=payload+48+12*controlCount;
+                const auto initial=dbl(stage+8+8*i);
+                controls[controlCount]={le(entry),labels[i],labels[i],"ratio",0.,1.,initial,initial,false};
+                initialTargets[controlCount++]=dbl(entry+4);
+            }
+            stage+=48+le(stage+4);
+        }
+    }else if(signal){
         static constexpr const char* labels[]={"P0","P1","P2","P3"};
         forgeModuleCount=1;forgeModules[0]={L"SIGNAL PROGRAM",0,4};
         for(unsigned i=0;i<4;++i){
@@ -85,8 +118,8 @@ bool load(){
     constexpr char hex[]="0123456789ABCDEF";
     forgeName="Skell Forge ";
     for(unsigned i=0;i<6;++i){const auto v=blob[16+i];forgeName+=hex[v>>4];forgeName+=hex[v&15];}
-    forgeName+=signal?" Signal DEV":" Instant DEV";
-    forge_layout::W=30+390*forge_layout::columns();
+    forgeName+=forgeUnified?" Unified DEV":signal?" Signal DEV":" Instant DEV";
+    forge_layout::W=30+(forge_layout::panelWidthAt(0)+10)*forge_layout::columns();
     forge_layout::H=320+200*static_cast<int>((forgeModuleCount+forge_layout::columns()-1)/forge_layout::columns()-1);
     return true;
 }
@@ -99,12 +132,19 @@ bool loadForgeContract() noexcept{
 #include "HybridHostApi.h"
 extern "C" void* forge_host_create(double rate,std::size_t frames)noexcept{
     if(!loaded)return nullptr;
+    if(forgeUnified)return frames<=8192?forge_product_create(rate,static_cast<unsigned>(frames),blob.data()+96,blobSize-100):nullptr;
     return signal?forge_signal_capsule_create(rate,frames,blob.data(),blobSize):forge_instant_create_blob(rate,frames,blob.data(),blobSize);
 }
-extern "C" void forge_host_destroy(void* p)noexcept{if(signal)forge_signal_capsule_destroy(p);else forge_instant_destroy(p);}
-extern "C" unsigned forge_host_latency(void*)noexcept{return 0;}
+extern "C" void forge_host_destroy(void* p)noexcept{if(forgeUnified)forge_product_destroy(p);else if(signal)forge_signal_capsule_destroy(p);else forge_instant_destroy(p);}
+extern "C" unsigned forge_host_latency(void* p)noexcept{return forgeUnified?forge_product_latency(p):0;}
 template<class T> int bridge(void* p,const T*const* in,T*const* out,std::size_t n,const ForgeHybridEvent* events,unsigned k)noexcept{
     if(k>4096||(!events&&k))return 0;
+    if(forgeUnified){
+        std::array<ForgeProductEvent,4096> s;
+        for(unsigned i=0;i<k;++i)s[i]={events[i].offset,events[i].id,events[i].value};
+        if constexpr(std::is_same_v<T,float>)return forge_product_process32(p,in,out,n,s.data(),k);
+        else return forge_product_process64(p,in,out,n,s.data(),k);
+    }
     if(signal){
         std::array<ForgeSignalEvent,4096> s;
         for(unsigned i=0;i<k;++i)s[i]={events[i].offset,events[i].id,events[i].value};

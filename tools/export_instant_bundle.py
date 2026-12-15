@@ -15,9 +15,10 @@ import zlib
 def bundle(binary,pack,dest):
     data=Path(pack).read_bytes()
     signal=data[:8]==b'SKFGSG01'
-    if not (212<=len(data)<=1352 if signal else 220<=len(data)<=820 and data[:8]==b'SKFGPK01') or struct.unpack_from('<I',data,8)[0]!=len(data) or zlib.crc32(data[:-4])!=struct.unpack_from('<I',data,len(data)-4)[0]:
+    unified=data[:8]==b'SKFGUP01'
+    if not (224<=len(data)<=20100 if unified else 212<=len(data)<=1352 if signal else 220<=len(data)<=820 and data[:8]==b'SKFGPK01') or struct.unpack_from('<I',data,8)[0]!=len(data) or zlib.crc32(data[:-4])!=struct.unpack_from('<I',data,len(data)-4)[0]:
         raise ValueError('Invalid graph pack envelope')
-    name='Skell Forge '+data[16:22].hex().upper()+(' Signal DEV' if signal else ' Instant DEV')
+    name='Skell Forge '+data[16:22].hex().upper()+(' Unified DEV' if unified else ' Signal DEV' if signal else ' Instant DEV')
     dest=Path(dest)/f'{name}.vst3'
     dest.mkdir(parents=True)
     arch=dest/'Contents/x86_64-win';arch.mkdir(parents=True)
