@@ -6,8 +6,10 @@ import json
 from pathlib import Path
 import struct
 import sys
-SOURCE='out = ((x*p0 + s0*(1-p0))*(1-p1)+x*p1)*(1+p2)*p3; s0 = x*p0 + s0*(1-p0)'
-PRODUCT='c0c63f97-994e-45a9-9baf-2a86f9505e7a'
+COEF='exp(-dt/(.005+.045*p0))'
+NEXT=f'(x*(1-{COEF})+s0*{COEF})'
+SOURCE=f'out = ({NEXT}*(1-p1)+x*p1)*(1+p2)*p3; s0 = {NEXT}'
+PRODUCT='9514ea3b-4128-4ba6-9871-123cbd755619'
 CPP=r'''
 #include <array>
 #include <algorithm>
@@ -20,17 +22,20 @@ struct ForgeHybridEvent {std::uint32_t offset,id;double value;};
 struct State{
     std::array<double,4> p{};
     std::array<double,2> s{};
-    explicit State()noexcept{for(unsigned i=0;i<4;++i)p[i]=forge_generated::controls[i].normalizedDefault;}
+    double dt;
+    explicit State(double rate)noexcept:dt(1./rate){for(unsigned i=0;i<4;++i)p[i]=forge_generated::controls[i].normalizedDefault;}
 };
 static double clean(double x)noexcept{return std::isfinite(x)&&std::abs(x)>=1e-30?std::clamp(x,-32.,32.):0.;}
 static double tick(State& a,double x,unsigned c)noexcept{
     x=clean(x);
-    const auto next=clean(clean(x*a.p[0])+clean(a.s[c]*clean(1.-a.p[0])));
+    const auto tau=clean(.005+clean(.045*a.p[0]));
+    const auto coef=clean(std::exp(clean(clean(-a.dt)/tau)));
+    const auto next=clean(clean(x*clean(1.-coef))+clean(a.s[c]*coef));
     const auto mix=clean(clean(next*clean(1.-a.p[1]))+clean(x*a.p[1]));
     const auto result=clean(clean(mix*clean(1.+a.p[2]))*a.p[3]);
     a.s[c]=next;return result;
 }
-extern "C" void* forge_host_create(double,std::size_t)noexcept{return new(std::nothrow)State;}
+extern "C" void* forge_host_create(double rate,std::size_t)noexcept{return new(std::nothrow)State(rate);}
 extern "C" void forge_host_destroy(void* p)noexcept{delete static_cast<State*>(p);}
 extern "C" unsigned forge_host_latency(void*)noexcept{return 0;}
 template<class T> int run(void* p,const T*const* in,T*const* out,std::size_t n,const ForgeHybridEvent* e,unsigned k)noexcept{

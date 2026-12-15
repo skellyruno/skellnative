@@ -300,7 +300,7 @@ void Editor::paint(HWND hwnd,HDC screen)noexcept{
 #elif defined(FORGE_HYBRID_LAYOUT)
     labels_.draw(dc,L"FIXED RESEARCH:  TPT EQ / LUT COMP / ADAA COLOR",12,FW_NORMAL,20,459,W-40,22,muted,DT_LEFT);
 #endif
-    labels_.draw(dc,L"DRAG / SCROLL  |  DOUBLE-CLICK TO RESET",11,FW_NORMAL,20,H-42,W-220,27,muted,DT_LEFT);
+    labels_.draw(dc,W<600?L"DRAG / SCROLL / RESET: 2X":L"DRAG / SCROLL  |  DOUBLE-CLICK TO RESET",11,FW_NORMAL,20,H-42,W-220,27,muted,DT_LEFT);
     labels_.draw(dc,L"JUCE-FREE VST3",11,FW_NORMAL,W-190,H-42,170,27,muted,DT_RIGHT);
     SetMapMode(dc,MM_TEXT);SetWindowOrgEx(dc,0,0,nullptr);SetViewportOrgEx(dc,0,0,nullptr);
     BitBlt(screen,0,0,width,height,dc,0,0,SRCCOPY);
