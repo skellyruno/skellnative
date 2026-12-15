@@ -1,0 +1,116 @@
+name: Forge Instant compiler-free VST3 and Studio setup
+on:
+  pull_request:
+    paths:
+      - 'native/vst3/ForgeInstant/**'
+      - 'tools/derive_instant_adapter.py'
+      - 'tools/export_instant_bundle.py'
+      - 'tools/package_instant_kit.py'
+      - '.github/workflows/forge-instant-vst3.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: forge-instant-${{ github.event_name == 'pull_request' && format('pr-{0}',github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  instant:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Resolve verified existing public cache
+        id: pins
+        shell: pwsh
+        run: |
+          $key = python -m tools.prepare_public_vst3 --cache-key
+          if ($LASTEXITCODE -or $key -notmatch '^[0-9a-f]{64}$') { throw "Invalid pins" }
+          "key=$key" >> $env:GITHUB_OUTPUT
+      - uses: actions/cache@v4
+        with:
+          path: .skell-build-deps
+          key: native-vst3-public-source-v2-${{ runner.os }}-${{ steps.pins.outputs.key }}
+      - name: Verify cached SDK and public sources
+        run: python -m tools.prepare_public_vst3 .skell-build-deps
+      - uses: actions/checkout@v5
+        with:
+          repository: skellyruno/skellforge
+          ref: f786f163a193374b386dec735e835ea3fa5e433b
+          path: references/forge
+          persist-credentials: false
+      - name: Generate independent original reference fixtures
+        shell: pwsh
+        run: |
+          python tools/generate_forge_generic.py --source references/forge --prompt "Build a plugin with EQ (gain 4 dB), compressor and saturation" --product ebc085bf-15a2-4a42-b22b-f56d59be9398 --dest ref-a
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python tools/generate_forge_generic.py --source references/forge --prompt "Build a plugin: saturation (drive 2x); EQ; EQ (gain -4 dB)" --product 5bfbf199-4ee3-48cc-abdd-b028cc8aa9e4 --dest ref-b
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $env:PYTHONPATH="$PWD/references/forge"
+          python -c "from pathlib import Path; from skellforge.studio_workbench import Session; from skellforge.studio_instant_vst3 import graph_contract; Path('instant-a.skellgraph').write_bytes(graph_contract(Session('Build a plugin with EQ (gain 4 dB), compressor and saturation','ebc085bf-15a2-4a42-b22b-f56d59be9398'))[2]); Path('instant-b.skellgraph').write_bytes(graph_contract(Session('Build a plugin: saturation (drive 2x); EQ; EQ (gain -4 dB)','5bfbf199-4ee3-48cc-abdd-b028cc8aa9e4'))[2])"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Compile the adapter once and first independent reference
+        shell: pwsh
+        run: |
+          cmake -S native/vst3/ForgeGenerated -B instant-build -A x64 "-DSKELLNATIVE_STEINBERG_SDK=$PWD/.skell-build-deps/sdk" "-DSKELLFORGE_INSTANT_SOURCE=$PWD/references/forge" "-DSKELLFORGE_GENERATED_DIR=$PWD/ref-a" "-DFETCHCONTENT_FULLY_DISCONNECTED=ON"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build instant-build --target SkellForgeInstantAdapter SkellForgeGeneratedBinaryTests --config Release --parallel 4
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Export and validate two plugins using unchanged native bytes
+        shell: pwsh
+        run: |
+          $dll = Get-ChildItem instant-build/VST3/Release/SkellForgeInstantAdapter.vst3 -Recurse -File -Filter *.vst3 | Select-Object -First 1
+          $tool = Get-ChildItem instant-build -Recurse -File -Filter moduleinfotool.exe | Select-Object -First 1
+          $validator = Get-ChildItem instant-build -Recurse -File -Filter validator.exe | Select-Object -First 1
+          if (-not $dll -or -not $tool -or -not $validator) { throw "Missing qualification binaries" }
+          python tools/export_instant_bundle.py $dll.FullName instant-a.skellgraph instant-exports $tool.FullName $validator.FullName
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python tools/export_instant_bundle.py $dll.FullName instant-b.skellgraph instant-exports $tool.FullName $validator.FullName
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $test = Get-ChildItem instant-build -Recurse -File -Filter SkellForgeGeneratedBinaryTests.exe | Select-Object -First 1
+          $env:FORGE_EXPECTED_PLUGIN_NAME="Skell Forge EBC085BF15A2 Instant DEV"
+          & $test.FullName "$PWD/instant-exports/Skell Forge EBC085BF15A2 Instant DEV.vst3" "$PWD/ref-a/presets" "$PWD/instant-screenshots/a"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Compare second export against separately compiled DSP
+        shell: pwsh
+        run: |
+          cmake -S native/vst3/ForgeGenerated -B instant-build "-DSKELLFORGE_GENERATED_DIR=$PWD/ref-b"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build instant-build --target SkellForgeGeneratedBinaryTests --config Release --parallel 4
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $test = Get-ChildItem instant-build -Recurse -File -Filter SkellForgeGeneratedBinaryTests.exe | Select-Object -First 1
+          $env:FORGE_EXPECTED_PLUGIN_NAME="Skell Forge 5BFBF1994EE3 Instant DEV"
+          & $test.FullName "$PWD/instant-exports/Skell Forge 5BFBF1994EE3 Instant DEV.vst3" "$PWD/ref-b/presets" "$PWD/instant-screenshots/b"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Bundle validated native kit into self-contained Studio setup
+        shell: pwsh
+        run: |
+          python tools/package_instant_kit.py instant-build .skell-build-deps/sdk instant-kit $env:GITHUB_SHA
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $kit=(Resolve-Path instant-kit).Path
+          Set-Location references/forge
+          python tools/package_studio_windows.py --out "dist/SkellForge Studio" --instant-kit $kit
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: SkellForge-Instant-Studio-Windows-x64-DEV
+          path: references/forge/dist/SkellForge-Studio-Windows-x64-DEV.zip
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: SkellForge-Instant-Exported-DEV
+          path: instant-exports/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: SkellForge-Instant-Real-Windows-UI
+          path: instant-screenshots/**/*.bmp
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: Instant-failed-metadata-diagnostic
+          path: instant-exports/**/moduleinfo.json
+          if-no-files-found: ignore

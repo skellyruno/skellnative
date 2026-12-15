@@ -14,7 +14,7 @@ SMTG_EXPORT_SYMBOL IPluginFactory* PLUGIN_API GetPluginFactory(){
     std::lock_guard<std::mutex> guard(lock);
     if(gPluginFactory){gPluginFactory->addRef();return gPluginFactory;}
     try{
-        auto* factory=new CPluginFactory(PFactoryInfo("Skell Audio","https://skellyr.uno","info@skellyr.uno",2));
+        auto* factory=new CPluginFactory(PFactoryInfo("Skell Audio","https://skellyr.uno","info@skellyr.uno",PFactoryInfo::kUnicode));
         TUID p{},c{};forgeProcessor.toTUID(p);forgeController.toTUID(c);
         const auto edit=forgeName+" Edit";
         PClassInfo2 processor(p,PClassInfo::kManyInstances,kVstAudioEffectClass,forgeName.c_str(),kDistributable,"Fx|Filter",nullptr,"0.1.0",kVstVersionString);

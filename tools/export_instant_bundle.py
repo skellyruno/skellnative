@@ -16,7 +16,7 @@ def bundle(binary,pack,dest):
     data=Path(pack).read_bytes()
     if len(data)<220 or len(data)>820 or data[:8]!=b'SKFGPK01' or struct.unpack_from('<I',data,8)[0]!=len(data) or zlib.crc32(data[:-4])!=struct.unpack_from('<I',data,len(data)-4)[0]:
         raise ValueError('Invalid graph pack envelope')
-    name='Skell Forge '+data[16:22].hex().upper()+' DEV'
+    name='Skell Forge '+data[16:22].hex().upper()+' Instant DEV'
     dest=Path(dest)/f'{name}.vst3'
     dest.mkdir(parents=True)
     arch=dest/'Contents/x86_64-win';arch.mkdir(parents=True)
@@ -34,7 +34,7 @@ def qualify(binary,pack,dest,tool,validator):
     doc=json.loads(strip_trailing_commas(resource.read_text(encoding='utf-8')))
     data=Path(pack).read_bytes()
     if doc['Name']!=dest.stem or {c['CID'].upper() for c in doc['Classes']}!={data[32:48].hex().upper(),data[48:64].hex().upper()}:
-        raise ValueError('Actual factory IDs do not match graph pack')
+        raise ValueError('Actual factory metadata differs: expected '+repr((dest.stem,data[32:48].hex().upper(),data[48:64].hex().upper()))+' actual '+repr(doc))
     resource.write_text(json.dumps(doc,indent=2)+'\n',encoding='utf-8')
     subprocess.run([str(validator),str(dest)],check=True,timeout=240)
     return dest

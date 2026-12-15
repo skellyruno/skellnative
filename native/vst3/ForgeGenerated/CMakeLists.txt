@@ -20,3 +20,5 @@ add_library(SkellDrawControls INTERFACE)
 target_include_directories(SkellDrawControls INTERFACE "${CMAKE_CURRENT_LIST_DIR}/../../skelldraw/include")
 enable_testing()
 include("${CMAKE_CURRENT_LIST_DIR}/../ForgeInteractive/Generic.cmake")
+
+include("${CMAKE_CURRENT_LIST_DIR}/../ForgeInstant/Instant.cmake")

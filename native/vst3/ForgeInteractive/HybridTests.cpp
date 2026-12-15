@@ -48,7 +48,8 @@ public:
         for(const auto& info:factory.classInfos()) {
             if(info.category()!=kVstAudioEffectClass) continue;
             require(!provider_,"Multiple effect classes in fixed pilot");
-            require(info.name()==FORGE_PLUGIN_NAME,"Unexpected effect identity");
+            const auto* expectedName=std::getenv("FORGE_EXPECTED_PLUGIN_NAME");
+            require(info.name()==(expectedName?expectedName:FORGE_PLUGIN_NAME),"Unexpected effect identity");
             provider_=owned(new PlugProvider(factory,info));
             require(provider_->initialize(),"Initialize plugin");
         }
