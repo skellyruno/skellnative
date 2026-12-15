@@ -98,10 +98,62 @@ template<class T> int run(void* p,const T*const* in,T*const* out,std::size_t n,c
 extern "C" int forge_host_process32(void* p,const float*const* i,float*const* o,std::size_t n,const ForgeHybridEvent* e,unsigned k)noexcept{return run(p,i,o,n,e,k);}
 extern "C" int forge_host_process64(void* p,const double*const* i,double*const* o,std::size_t n,const ForgeHybridEvent* e,unsigned k)noexcept{return run(p,i,o,n,e,k);}
 '''
-def main(source,dest,pack,delay=False):
+CUBIC_SOURCE=DELAY_SOURCE.replace('delay(','delay_cubic(')
+CUBIC_PRODUCT='31a830b7-78ad-4aa2-9431-924593f9b297'
+CUBIC_CPP=DELAY_CPP.replace('std::ceil(.25/dt))+2','std::ceil(.25/dt))+3').replace('std::clamp(seconds/a.dt,1.,.25/a.dt)','std::clamp(seconds/a.dt,2.,.25/a.dt)').replace(
+    'const auto delayed=clean(h[read]+(h[(read+n-1)%n]-h[read])*fraction);',
+    '''const auto before=h[(read+1)%n],newer=h[read],older=h[(read+n-1)%n],after=h[(read+n-2)%n];
+    const auto f=fraction;
+    const auto delayed=clean(newer+.5*f*(older-before+f*(2*before-5*newer+4*older-after+f*(3*(newer-older)+after-before))));''')
+SPECTRAL_SOURCE='t0=tanpi(dt*(.1+7.9*p0)*10*10*10); t1=1/(.5+3.5*p1); t2=1/(1+t0*(t0+t1)); t3=t0*t2; t4=t0*t3; t5=x-s1; t6=t2*s0+t3*t5; t7=s1+t3*s0+t4*t5; out=(t7*(1-p2)+x*p2)*p3; s0=2*t6-s0; s1=2*t7-s1'
+SPECTRAL_PRODUCT='63fe6ca7-c980-4cc2-971f-25f981be5900'
+SPECTRAL_CPP=r'''
+#include <array>
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <cstddef>
+#include <new>
+#include "GeneratedControls.h"
+struct ForgeHybridEvent {std::uint32_t offset,id;double value;};
+struct State{
+    std::array<double,4> p{};
+    std::array<double,2> s0{},s1{};
+    double dt;
+    explicit State(double rate)noexcept:dt(1./rate){for(unsigned i=0;i<4;++i)p[i]=forge_generated::controls[i].normalizedDefault;}
+};
+static double clean(double x)noexcept{return std::isfinite(x)&&std::abs(x)>=1e-30?std::clamp(x,-32.,32.):0.;}
+static double tick(State& a,double x,unsigned c)noexcept{
+    x=clean(x);
+    const auto f=clean(clean(clean(clean(a.dt*clean(.1+clean(7.9*a.p[0])))*10.)*10.)*10.);
+    const auto g=clean(std::tan(3.14159265358979323846*std::clamp(f,0.,.4)));
+    const auto k=clean(1./clean(.5+clean(3.5*a.p[1])));
+    const auto a1=clean(1./clean(1.+clean(g*clean(g+k))));
+    const auto a2=clean(g*a1),a3=clean(g*a2);
+    const auto v3=clean(x-a.s1[c]);
+    const auto v1=clean(clean(a1*a.s0[c])+clean(a2*v3));
+    const auto v2=clean(clean(a.s1[c]+clean(a2*a.s0[c]))+clean(a3*v3));
+    a.s0[c]=clean(clean(2.*v1)-a.s0[c]);a.s1[c]=clean(clean(2.*v2)-a.s1[c]);
+    return clean(clean(clean(v2*clean(1.-a.p[2]))+clean(x*a.p[2]))*a.p[3]);
+}
+extern "C" void* forge_host_create(double rate,std::size_t)noexcept{return new(std::nothrow)State(rate);}
+extern "C" void forge_host_destroy(void* p)noexcept{delete static_cast<State*>(p);}
+extern "C" unsigned forge_host_latency(void*)noexcept{return 0;}
+template<class T> int run(void* p,const T*const* in,T*const* out,std::size_t n,const ForgeHybridEvent* e,unsigned k)noexcept{
+    auto& a=*static_cast<State*>(p);unsigned j=0;
+    for(std::size_t i=0;i<=n;++i){
+        while(j<k&&e[j].offset==i){for(unsigned q=0;q<4;++q)if(forge_generated::controls[q].id==e[j].id)a.p[q]=e[j].value;++j;}
+        if(i<n){const auto l=in[0][i],r=in[1][i];out[0][i]=static_cast<T>(tick(a,l,0));out[1][i]=static_cast<T>(tick(a,r,1));}
+    }
+    return j==k;
+}
+extern "C" int forge_host_process32(void* p,const float*const* i,float*const* o,std::size_t n,const ForgeHybridEvent* e,unsigned k)noexcept{return run(p,i,o,n,e,k);}
+extern "C" int forge_host_process64(void* p,const double*const* i,double*const* o,std::size_t n,const ForgeHybridEvent* e,unsigned k)noexcept{return run(p,i,o,n,e,k);}
+'''
+def main(source,dest,pack,mode='--signal'):
     sys.path.insert(0,str(source.resolve()))
     from skellforge.factory_signal_plugin import SignalSession
-    program,product,code=(DELAY_SOURCE,DELAY_PRODUCT,DELAY_CPP) if delay else (SOURCE,PRODUCT,CPP)
+    program,product,code={'--signal':(SOURCE,PRODUCT,CPP),'--delay':(DELAY_SOURCE,DELAY_PRODUCT,DELAY_CPP),'--cubic':(CUBIC_SOURCE,CUBIC_PRODUCT,CUBIC_CPP),'--spectral':(SPECTRAL_SOURCE,SPECTRAL_PRODUCT,SPECTRAL_CPP)}[mode]
     s=SignalSession(program,product);m=s.manifest
     dest.mkdir();(dest/'host.cpp').write_text(code,encoding='utf-8')
     (dest/'manifest.json').write_text(json.dumps(m),encoding='utf-8')
@@ -123,4 +175,4 @@ def main(source,dest,pack,delay=False):
     for name,values in (('factory-default',[.5]*4),('dry-vocal',[.2]*4),('wide-vocal',[.8]*4)):
         (presets/(name+'.forgepreset')).write_bytes(fp+struct.pack('<4d',*values))
     s.export_instant(pack)
-if __name__=='__main__':main(*map(Path,sys.argv[1:4]),delay=sys.argv[4:]==['--delay'])
+if __name__=='__main__':main(*map(Path,sys.argv[1:4]),mode=sys.argv[4] if len(sys.argv)>4 else '--signal')
