@@ -85,10 +85,21 @@ bool load(){
         }
     }else if(signal){
         static constexpr const char* labels[]={"P0","P1","P2","P3"};
-        forgeModuleCount=1;forgeModules[0]={L"SIGNAL PROGRAM",0,4};
+        static constexpr const char* ember[]={"Drive","Tone","Blend","Level"};
+        static constexpr const char* strike[]={"Punch","Attack","Body","Amount"};
+        static constexpr const char* ghost[]={"Time","Blend","Tone","Level"};
+        static constexpr unsigned char emberId[]={0x9a,0x6d,0x71,0xc2,0x4b,0x8e,0x4a,0x31,0x91,0xd8,0x9a,0x7f,0x30,0xb2,0xe2,0x01};
+        static constexpr unsigned char strikeId[]={0xda,0x73,0xe2,0x04,0x1b,0x9f,0x4e,0x42,0x8b,0x01,0xd3,0x91,0x7c,0xbe,0x52,0x02};
+        static constexpr unsigned char ghostId[]={0xce,0x81,0xb3,0xa7,0x62,0xd9,0x4d,0x73,0x95,0x22,0xac,0x9e,0x4f,0x6b,0x83,0x03};
+        const char* const* names=labels;
+        const wchar_t* title=L"SIGNAL PROGRAM";
+        if(std::memcmp(blob.data()+16,emberId,16)==0){names=ember;title=L"EMBER SATURATION";}
+        else if(std::memcmp(blob.data()+16,strikeId,16)==0){names=strike;title=L"STRIKE TRANSIENT";}
+        else if(std::memcmp(blob.data()+16,ghostId,16)==0){names=ghost;title=L"GHOST SHORT ECHO";}
+        forgeModuleCount=1;forgeModules[0]={title,0,4};
         for(unsigned i=0;i<4;++i){
             const auto initial=dbl(blob.data()+112+8*i);
-            controls[i]={le(blob.data()+96+4*i),labels[i],labels[i],"ratio",0.,1.,initial,initial,false};
+            controls[i]={le(blob.data()+96+4*i),names[i],names[i],"ratio",0.,1.,initial,initial,false};
             initialTargets[i]=dbl(blob.data()+144+8*i);
         }
         controlCount=4;

@@ -1,0 +1,105 @@
+name: Forge first plugin catalog Windows VST3
+on:
+  pull_request:
+    paths:
+      - 'native/vst3/ForgeInstant/**'
+      - '.github/workflows/forge-plugin-catalog.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: forge-plugin-catalog-${{ github.event_name == 'pull_request' && format('pr-{0}',github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  catalog:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Resolve verified public cache
+        id: pins
+        shell: pwsh
+        run: |
+          $key = python -m tools.prepare_public_vst3 --cache-key
+          if ($LASTEXITCODE -or $key -notmatch '^[0-9a-f]{64}$') { throw "Invalid pins" }
+          "key=$key" >> $env:GITHUB_OUTPUT
+      - uses: actions/cache@v4
+        with:
+          path: .skell-build-deps
+          key: native-vst3-public-source-v2-${{ runner.os }}-${{ steps.pins.outputs.key }}
+      - name: Verify cached SDK and public sources
+        run: python -m tools.prepare_public_vst3 .skell-build-deps
+      - uses: actions/checkout@v5
+        with:
+          repository: skellyruno/skellforge
+          ref: 77c479c66272b78e8fcf91b5aa0563f16c84f063
+          path: references/forge
+          persist-credentials: false
+      - name: Generate three distinct products and verify editable projects
+        shell: pwsh
+        run: |
+          Push-Location references/forge
+          python -m unittest discover -s tests -p test_plugin_catalog.py -v
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -m skellforge.factory_plugin_catalog "$PWD/../../catalog-projects"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Pop-Location
+      - name: Compile reusable native adapter and independent reference
+        shell: pwsh
+        run: |
+          cmake -S native/vst3/ForgeGenerated -B catalog-build -A x64 "-DSKELLNATIVE_STEINBERG_SDK=$PWD/.skell-build-deps/sdk" "-DSKELLFORGE_INSTANT_SOURCE=$PWD/references/forge" "-DSKELLFORGE_GENERATED_DIR=$PWD/catalog-projects/ember/reference" "-DFETCHCONTENT_FULLY_DISCONNECTED=ON"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build catalog-build --target SkellForgeInstantAdapter SkellForgeGeneratedBinaryTests --config Release --parallel 4
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Export validate and independently host-test all three VST3s
+        shell: pwsh
+        run: |
+          $dll = Get-ChildItem catalog-build/VST3/Release/SkellForgeInstantAdapter.vst3 -Recurse -File -Filter *.vst3 | Select-Object -First 1
+          $tool = Get-ChildItem catalog-build -Recurse -File -Filter moduleinfotool.exe | Select-Object -First 1
+          $validator = Get-ChildItem catalog-build -Recurse -File -Filter validator.exe | Select-Object -First 1
+          if (-not $dll -or -not $tool -or -not $validator) { throw "Missing qualification binaries" }
+          New-Item -ItemType Directory -Path catalog-dist | Out-Null
+          foreach ($key in @("ember","strike","ghost")) {
+            $product = Get-Content "catalog-projects/$key/product.json" -Raw | ConvertFrom-Json
+            $out="$PWD/catalog-dist/$key"
+            python tools/export_instant_bundle.py $dll.FullName "$PWD/catalog-projects/$key/instant.skellgraph" $out $tool.FullName $validator.FullName
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            if ($key -ne "ember") {
+              cmake -S native/vst3/ForgeGenerated -B catalog-build "-DSKELLFORGE_GENERATED_DIR=$PWD/catalog-projects/$key/reference"
+              if ($LASTEXITCODE) { exit $LASTEXITCODE }
+              cmake --build catalog-build --target SkellForgeGeneratedBinaryTests --config Release --parallel 4
+              if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            }
+            $test = Get-ChildItem catalog-build -Recurse -File -Filter SkellForgeGeneratedBinaryTests.exe | Select-Object -First 1
+            $env:FORGE_EXPECTED_PLUGIN_NAME=$product.registered_name
+            & $test.FullName "$out/$($product.registered_name).vst3" "$PWD/catalog-projects/$key/reference/presets" "$PWD/catalog-screenshots/$key"
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            Copy-Item "catalog-projects/$key/product.json" "$out/product.json"
+            Copy-Item "catalog-projects/$key/project.zip" "$out/project.zip"
+            Copy-Item ".skell-build-deps/sdk/LICENSE.txt" "$out/LICENSE-Steinberg.txt"
+            $report = @{official_validator="passed"; independent_host="passed"; physical_fl_studio="NOT_RUN"; release_qualified=$false; forge_commit="77c479c66272b78e8fcf91b5aa0563f16c84f063"; native_commit=$env:GITHUB_SHA}
+            $report | ConvertTo-Json | Set-Content "$out/qualification.json" -Encoding utf8
+          }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: SkellForge-First-Plugin-Catalog-Windows-x64-DEV
+          path: catalog-dist/
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v7
+        with:
+          name: SkellForge-First-Plugin-Catalog-Actual-Editors
+          path: catalog-screenshots/**/*.bmp
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: Forge-Catalog-Failure-Diagnostics
+          path: |
+            catalog-projects/*/product.json
+            catalog-dist/**/moduleinfo.json
+          if-no-files-found: ignore
