@@ -13,6 +13,6 @@ def main(build,sdk,out,rev):
            'moduleinfotool.exe':one('moduleinfotool.exe'),'validator.exe':one('validator.exe'),
            'LICENSE-Steinberg.txt':sdk/'LICENSE.txt'}
     for name,path in files.items():shutil.copy2(path,out/name)
-    m={'schema':1,'abi':'SKFGPK01','native_commit':rev,'files':{name:hashlib.sha256((out/name).read_bytes()).hexdigest() for name in files}}
+    m={'schema':1,'abi':'SKFGPK01+SKFGSG01','native_commit':rev,'files':{name:hashlib.sha256((out/name).read_bytes()).hexdigest() for name in files}}
     (out/'native-kit.json').write_text(json.dumps(m,indent=2)+'\n',encoding='utf-8')
 if __name__=='__main__':main(Path(sys.argv[1]),Path(sys.argv[2]),Path(sys.argv[3]),sys.argv[4])

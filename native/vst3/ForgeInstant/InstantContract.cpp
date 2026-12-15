@@ -7,6 +7,7 @@
 #include <mutex>
 #include "InstantContract.h"
 #include "ForgeInstant.h"
+#include "ForgeSignalCapsule.h"
 namespace forge_generated {
 Control controls[capacity]{};
 unsigned controlCount=0;
@@ -19,7 +20,8 @@ Steinberg::FUID forgeProcessor,forgeController;
 std::string forgeName;
 namespace forge_layout {int W=0,H=0;}
 namespace {
-std::array<unsigned char,820> blob{};
+std::array<unsigned char,1352> blob{};
+bool signal=false;
 std::size_t blobSize=0;
 std::once_flag once;
 bool loaded=false;
@@ -43,10 +45,22 @@ bool load(){
     if(in.bad()||in.peek()!=std::char_traits<char>::eof())return false;
     // Validate the whole untrusted pack with the same native parser used for
     // graph creation. Never register a class from an invalid resource.
-    auto* probe=forge_instant_create_blob(48000.,1,blob.data(),blobSize);
-    if(!probe)return false;forge_instant_destroy(probe);
-    forgeModuleCount=le(blob.data()+12);
+    signal=blobSize>=8&&std::memcmp(blob.data(),"SKFGSG01",8)==0;
+    auto* probe=signal?forge_signal_capsule_create(48000.,1,blob.data(),blobSize):forge_instant_create_blob(48000.,1,blob.data(),blobSize);
+    if(!probe)return false;
+    if(signal)forge_signal_capsule_destroy(probe);else forge_instant_destroy(probe);
     using namespace forge_generated;
+    if(signal){
+        static constexpr const char* labels[]={"P0","P1","P2","P3"};
+        forgeModuleCount=1;forgeModules[0]={L"SIGNAL PROGRAM",0,4};
+        for(unsigned i=0;i<4;++i){
+            const auto initial=dbl(blob.data()+112+8*i);
+            controls[i]={le(blob.data()+96+4*i),labels[i],labels[i],"ratio",0.,1.,initial,initial,false};
+            initialTargets[i]=dbl(blob.data()+144+8*i);
+        }
+        controlCount=4;
+    }else{
+    forgeModuleCount=le(blob.data()+12);
     for(unsigned g=0;g<forgeModuleCount;++g){
         const auto* p=blob.data()+96+120*g;
         const auto kind=le(p),count=le(p+4);
@@ -56,6 +70,7 @@ bool load(){
             c={le(p+8+4*i),f.title,f.title,f.unit,f.low,f.high,dbl(p+24+8*i),dbl(p+56+8*i),f.log};
             initialTargets[controlCount++]=dbl(p+88+8*i);
         }
+    }
     }
     // Canonical text is the portable graph format's CID representation.
     // Use SDK conversion instead of duplicating platform GUID byte order.
@@ -70,7 +85,7 @@ bool load(){
     constexpr char hex[]="0123456789ABCDEF";
     forgeName="Skell Forge ";
     for(unsigned i=0;i<6;++i){const auto v=blob[16+i];forgeName+=hex[v>>4];forgeName+=hex[v&15];}
-    forgeName+=" Instant DEV";
+    forgeName+=signal?" Signal DEV":" Instant DEV";
     forge_layout::W=30+390*forge_layout::columns();
     forge_layout::H=320+200*static_cast<int>((forgeModuleCount+forge_layout::columns()-1)/forge_layout::columns()-1);
     return true;
@@ -83,12 +98,19 @@ bool loadForgeContract() noexcept{
 // source of executable DSP is the statically linked, precompiled engine.
 #include "HybridHostApi.h"
 extern "C" void* forge_host_create(double rate,std::size_t frames)noexcept{
-    return loaded?forge_instant_create_blob(rate,frames,blob.data(),blobSize):nullptr;
+    if(!loaded)return nullptr;
+    return signal?forge_signal_capsule_create(rate,frames,blob.data(),blobSize):forge_instant_create_blob(rate,frames,blob.data(),blobSize);
 }
-extern "C" void forge_host_destroy(void* p)noexcept{forge_instant_destroy(p);}
+extern "C" void forge_host_destroy(void* p)noexcept{if(signal)forge_signal_capsule_destroy(p);else forge_instant_destroy(p);}
 extern "C" unsigned forge_host_latency(void*)noexcept{return 0;}
 template<class T> int bridge(void* p,const T*const* in,T*const* out,std::size_t n,const ForgeHybridEvent* events,unsigned k)noexcept{
     if(k>4096||(!events&&k))return 0;
+    if(signal){
+        std::array<ForgeSignalEvent,4096> s;
+        for(unsigned i=0;i<k;++i)s[i]={events[i].offset,events[i].id,events[i].value};
+        if constexpr(std::is_same_v<T,float>)return forge_signal_capsule_process32(p,in,out,n,s.data(),k);
+        else return forge_signal_capsule_process64(p,in,out,n,s.data(),k);
+    }
     std::array<ForgeInstantEvent,4096> e;
     for(unsigned i=0;i<k;++i)e[i]={events[i].offset,events[i].id,events[i].value};
     if constexpr(std::is_same_v<T,float>)return forge_instant_process32(p,in,out,n,e.data(),k);
