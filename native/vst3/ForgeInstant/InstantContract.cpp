@@ -156,6 +156,9 @@ bool load(){
     forge_layout::W=30+(forge_layout::panelWidthAt(0)+10)*forge_layout::columns();
     forge_layout::H=320+200*static_cast<int>((forgeModuleCount+forge_layout::columns()-1)/forge_layout::columns()-1);
     if(forgeCatalogStyle==6){
+#ifndef FORGE_SIGNAL_STATE_METER
+        return false;
+#endif
         for(unsigned i=0;i<controlCount;++i)if(controls[i].id==forgeMeterId)return false;
         forge_layout::H=470;
     }
@@ -201,7 +204,11 @@ extern "C" int forge_host_process64(void* p,const double*const* in,double*const*
 // corresponding controller. Never share processor state via a DLL global.
 double forge_meter_value(void* p)noexcept{
     if(forgeCatalogStyle!=6||!p||!signal)return 0.;
+#ifdef FORGE_SIGNAL_STATE_METER
     double gr=0.;
     if(!forge_signal_capsule_read_state(p,0,1,&gr)||!std::isfinite(gr))return 0.;
     return std::clamp(-20.*std::log10(std::max(1e-12,1.-gr))/30.,0.,1.);
+#else
+    return 0.;
+#endif
 }

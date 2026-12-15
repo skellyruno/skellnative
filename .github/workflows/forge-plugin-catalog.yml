@@ -35,7 +35,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           repository: skellyruno/skellforge
-          ref: a9a440456b263a803d033e6316821be4109c345a
+          ref: ce67edfb78b849c6074823a9769427c925a013cf
           path: references/forge
           persist-credentials: false
       - name: Generate six distinct products and verify editable projects
@@ -86,7 +86,7 @@ jobs:
             Copy-Item "catalog-projects/$key/project.zip" "$out/project.zip"
             Copy-Item "catalog-projects/$key/presets" "$out/presets" -Recurse
             Copy-Item ".skell-build-deps/sdk/LICENSE.txt" "$out/LICENSE-Steinberg.txt"
-            $report = @{official_validator="passed"; independent_host="passed"; physical_fl_studio="NOT_RUN"; release_qualified=$false; forge_commit="a9a440456b263a803d033e6316821be4109c345a"; native_commit=$env:GITHUB_SHA}
+            $report = @{official_validator="passed"; independent_host="passed"; physical_fl_studio="NOT_RUN"; release_qualified=$false; forge_commit="ce67edfb78b849c6074823a9769427c925a013cf"; native_commit=$env:GITHUB_SHA}
             $report | ConvertTo-Json | Set-Content "$out/qualification.json" -Encoding utf8
           }
       - uses: actions/upload-artifact@v7

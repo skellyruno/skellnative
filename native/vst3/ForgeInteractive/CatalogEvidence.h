@@ -228,7 +228,7 @@ static void catalogPaced(const char* binary,const Codec::Values& defaults,const 
 
 // Host-routed read-only VST3 output parameter, not a shared global.
 // A second loaded instance processes silence; its meter must remain zero.
-static void catalogMeter(Instance& plugin,const Codec::Values& defaults){
+static void catalogMeter(const char* binary,Instance& plugin,const Codec::Values& defaults){
     constexpr int32 block=256;constexpr double rate=48000.;
     constexpr ParamID id=0x7fff0061u;
     plugin.preset(defaults);plugin.start(rate,block,kSample32);
@@ -239,6 +239,10 @@ static void catalogMeter(Instance& plugin,const Codec::Values& defaults){
     ProcessData data{};data.processMode=kOffline;data.symbolicSampleSize=kSample32;data.numSamples=block;
     data.numInputs=data.numOutputs=1;data.inputs=&ib;data.outputs=&ob;
     ParameterChanges output(1);data.outputParameterChanges=&output;
+    Instance silent(binary);silent.preset(defaults);silent.start(rate,block,kSample32);
+    std::array<float,block> zero{},sa{},sb{};float* zp[]{zero.data(),zero.data()};float* sp[]{sa.data(),sb.data()};
+    AudioBusBuffers sib{},sob{};sib.numChannels=sob.numChannels=2;sib.channelBuffers32=zp;sob.channelBuffers32=sp;
+    ProcessData silence=data;silence.inputs=&sib;silence.outputs=&sob;ParameterChanges silentOutput(1);silence.outputParameterChanges=&silentOutput;
     double last=0.;
     for(int pass=0;pass<80;++pass){
         output.clearQueue();
@@ -250,7 +254,13 @@ static void catalogMeter(Instance& plugin,const Codec::Values& defaults){
         require(std::abs(v-expected)<2e-6&&std::abs(a.back()/l.back()-b.back()/r.back())<2e-6,"Meter matches actual linked gain");
         require(plugin.controller->setParamNormalized(id,v)==kResultOk,"Host meter delivery");
         last=v;
+        silentOutput.clearQueue();
+        require(silent.audio->process(silence)==kResultOk&&silentOutput.getParameterCount()==1,"Separate silent meter queue");
+        auto* sq=silentOutput.getParameterData(0);int32 sat=0;ParamValue sv=-1;
+        require(sq&&sq->getPoint(0,sat,sv)==kResultOk&&sv==0.,"Instance meter isolation");
+        require(silent.controller->setParamNormalized(id,sv)==kResultOk&&silent.controller->getParamNormalized(id)==0.,"Separate controller meter");
     }
+    silent.stop();silent.state();
     require(last>.1&&std::abs(plugin.controller->getParamNormalized(id)-last)<1e-9,"Controller meter state");
     plugin.stop();plugin.state();
     std::cout<<"PASS actual VST3 gain reduction output and controller delivery "<<30.*last<<" dB\n";

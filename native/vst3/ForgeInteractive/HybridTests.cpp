@@ -290,7 +290,7 @@ int main(int argc,char** argv){
                 catalogEvidence(plugin,defaults,evidence);
                 catalogPaced(argv[1],defaults,evidence);
             }
-            if(std::getenv("FORGE_CATALOG_PRO"))catalogMeter(plugin,defaults);
+            if(std::getenv("FORGE_CATALOG_PRO"))catalogMeter(argv[1],plugin,defaults);
             spacer_capture::captureScales(*plugin.controller,std::filesystem::path(argv[3])/"vocal",forge_layout::W,std::getenv("FORGE_CATALOG_PRO")?470:forge_layout::H);
         }
         PluginContextFactory::instance().setPluginContext(nullptr);
