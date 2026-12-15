@@ -6,6 +6,7 @@
 #include <fstream>
 #include <mutex>
 #include "InstantContract.h"
+#include "VisualLayoutResource.h"
 #include "ForgeInstant.h"
 #include "ForgeSignalCapsule.h"
 #include "ForgeUnifiedProduct.h"
@@ -14,6 +15,7 @@ Control controls[capacity]{};
 unsigned controlCount=0;
 std::array<double,capacity> initialTargets{};
 }
+forge_visual::Layout forgeVisual{};
 ForgeModule forgeModules[6]{};
 unsigned forgeModuleCount=0;
 bool forgeUnified=false;
@@ -161,6 +163,15 @@ bool load(){
 #endif
         for(unsigned i=0;i<controlCount;++i)if(controls[i].id==forgeMeterId)return false;
         forge_layout::H=470;
+    }
+    // Optional UI resource: absent retains legacy UI; invalid fails closed.
+    std::array<std::uint32_t,capacity> ids{};
+    for(unsigned i=0;i<controlCount;++i)ids[i]=controls[i].id;
+    const auto visualStatus=forge_visual::readResource(resource.parent_path()/"visual.skellui",
+        forgeFingerprint.data(),blob.data()+16,ids.data(),controlCount,forgeVisual);
+    if(visualStatus==forge_visual::ResourceStatus::invalid)return false;
+    if(visualStatus==forge_visual::ResourceStatus::loaded){
+        forge_layout::W=forgeVisual.width;forge_layout::H=forgeVisual.height;
     }
     return true;
 }

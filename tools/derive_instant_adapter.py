@@ -1,5 +1,6 @@
 """Derive the bounded dynamic adapter from the existing tested host/UI source."""
 from pathlib import Path
+from derive_visual_editor import transform
 import sys
 def replace(s,a,b):
     if s.count(a)!=1:raise ValueError('Reviewed adapter changed: '+a)
@@ -91,5 +92,5 @@ private:''')
         labels_.draw(dc,meter,14,FW_BOLD,292,303,110,32,green,DT_LEFT);
         labels_.draw(dc,L"0-30 dB",11,FW_NORMAL,292,340,100,20,muted,DT_LEFT);
     }else labels_.draw(dc,L"GENERATED ORIGINAL DSP  /  DEV",12,FW_NORMAL,20,H-61,W-40,19,muted,DT_LEFT);''')
-    (dest/'Controller.cpp').write_text(c,encoding='utf-8')
+    (dest/'Controller.cpp').write_text(transform(c),encoding='utf-8')
 if __name__=='__main__':emit(Path(sys.argv[1]),Path(sys.argv[2]))

@@ -4,6 +4,8 @@
 #include <cstdint>
 #include <string>
 #include "InteractiveContract.h"
+#include "VisualLayout.h"
+extern forge_visual::Layout forgeVisual;
 #include "pluginterfaces/base/funknown.h"
 namespace forge_generated {
 inline constexpr unsigned capacity=24;

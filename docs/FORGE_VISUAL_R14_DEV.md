@@ -1,0 +1,3 @@
+# Forge visual layout R14 candidate
+
+Stacked on Native draft PR #10, exact base 8b4d7465ba4413f39125717d5fb5533baf729fc8. Optional SKFGUI01 resources are loaded outside processing. Absent resource retains legacy editor; malformed, oversized and non-regular resources fail closed. Graph, host state, DSP and original plugin identities remain unchanged. Portable codec and filesystem tests passed on GCC and Clang (10 test methods). This is source-only candidate: derived Win32 controller build, actual loaded editor interaction/validator/capture, Windows host and FL Studio testing are required. Do NOT enable visual_layout_abi in the distributable kit yet. No production branch merge or release.
