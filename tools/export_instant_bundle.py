@@ -27,16 +27,17 @@ def bundle(binary,pack,dest):
     return dest
 
 def qualify(binary,pack,dest,tool,validator):
-    dest=bundle(binary,pack,dest)
+    dest=bundle(binary,pack,dest).resolve()
     resource=dest/'Contents/Resources/moduleinfo.json'
-    subprocess.run([str(tool),'-create','-version','0.1.0','-path',str(dest),'-output',str(resource)],check=True,timeout=60)
+    subprocess.run([str(tool),'-create','-version','0.1.0','-path',dest.as_posix(),'-output',resource.as_posix()],check=True,timeout=60)
     from normalize_moduleinfo import strip_trailing_commas
     doc=json.loads(strip_trailing_commas(resource.read_text(encoding='utf-8')))
     data=Path(pack).read_bytes()
-    if doc['Name']!=dest.stem or {c['CID'].upper() for c in doc['Classes']}!={data[32:48].hex().upper(),data[48:64].hex().upper()}:
+    expected={('Audio Module Class',data[32:48].hex().upper(),dest.stem),('Component Controller Class',data[48:64].hex().upper(),dest.stem+' Edit')}
+    if doc['Name']!=dest.stem or doc['Version']!='0.1.0' or len(doc['Classes'])!=2 or {(c['Category'],c['CID'].upper(),c['Name']) for c in doc['Classes']}!=expected:
         raise ValueError('Actual factory metadata differs: expected '+repr((dest.stem,data[32:48].hex().upper(),data[48:64].hex().upper()))+' actual '+repr(doc))
     resource.write_text(json.dumps(doc,indent=2)+'\n',encoding='utf-8')
-    subprocess.run([str(validator),str(dest)],check=True,timeout=240)
+    subprocess.run([str(validator),dest.as_posix()],check=True,timeout=240)
     return dest
 if __name__=='__main__':
     print(qualify(*map(Path,sys.argv[1:])))
