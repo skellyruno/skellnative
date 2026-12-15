@@ -44,7 +44,7 @@ private:''')
     c=replace(c,'fill(dc,x,y,panelWidth,31,RGB(30,39,33));',
         'fill(dc,x,y,panelWidth,31,forgeCatalogStyle==1?RGB(53,39,24):forgeCatalogStyle==2?RGB(50,30,30):forgeCatalogStyle==3?RGB(25,47,43):forgeCatalogStyle==4?RGB(40,34,58):forgeCatalogStyle==5?RGB(26,43,62):forgeCatalogStyle==6?RGB(25,49,66):RGB(30,39,33));')
     c=replace(c,'if(std::strcmp(p.unit,"ratio")==0)std::swprintf(value,64,L"%.0f%%",physical*100.);',
-        'if(std::strcmp(p.unit,"ratio")==0)std::swprintf(value,64,L"%.0f%%",physical*100.);\n        else if(std::strcmp(p.unit,"%")==0)std::swprintf(value,64,L"%.0f%%",physical);\n        else if(std::strcmp(p.unit,"x")==0)std::swprintf(value,64,L"%.2fx",physical);\n        else if(std::strcmp(p.unit,"ms")==0)std::swprintf(value,64,physical>=10.?L"%.0f ms":L"%.2f ms",physical);')
+        'if(std::strcmp(p.unit,"ratio")==0)std::swprintf(value,64,L"%.0f%%",physical*100.);\n        else if(std::strcmp(p.unit,"%")==0)std::swprintf(value,64,L"%.0f%%",physical);\n        else if(std::strcmp(p.unit,"x")==0)std::swprintf(value,64,forgeCatalogStyle==6&&i==1?L"%.2f:1":L"%.2fx",physical);\n        else if(std::strcmp(p.unit,"ms")==0)std::swprintf(value,64,physical>=10.?L"%.0f ms":L"%.2f ms",physical);')
     # Cached GDI pens must use the same accent as the actual panel.
     c=replace(c,'Editor::Editor(Controller& c):owner_(c),delegate_{c},knobs_(controls,delegate_){',
         'Editor::Editor(Controller& c):owner_(c),delegate_{c},knobs_(controls,delegate_),pens_(forgeCatalogStyle==1?RGB(255,177,71):forgeCatalogStyle==2?RGB(255,105,98):forgeCatalogStyle==3?RGB(106,224,199):forgeCatalogStyle==4?RGB(173,157,255):forgeCatalogStyle==5?RGB(101,183,255):forgeCatalogStyle==6?RGB(113,214,255):RGB(141,255,68)){')
@@ -89,7 +89,7 @@ private:''')
         if(height)fill(dc,266,300,20,height,green);
         wchar_t meter[40]{};std::swprintf(meter,40,L"%.1f dB",30.*lastMeter_);
         labels_.draw(dc,meter,14,FW_BOLD,292,303,110,32,green,DT_LEFT);
-        labels_.draw(dc,L"0–30 dB",11,FW_NORMAL,292,340,100,20,muted,DT_LEFT);
+        labels_.draw(dc,L"0-30 dB",11,FW_NORMAL,292,340,100,20,muted,DT_LEFT);
     }else labels_.draw(dc,L"GENERATED ORIGINAL DSP  /  DEV",12,FW_NORMAL,20,H-61,W-40,19,muted,DT_LEFT);''')
     (dest/'Controller.cpp').write_text(c,encoding='utf-8')
 if __name__=='__main__':emit(Path(sys.argv[1]),Path(sys.argv[2]))
