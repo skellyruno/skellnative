@@ -2,6 +2,7 @@
 // Loaded VST3 evidence, not the separately compiled reference. Only invoked
 // by the catalog job. Tight-loop callback timing is not a paced DAW deadline test.
 #include <iomanip>
+#include <thread>
 static void catalogEvidence(Instance& plugin,const Codec::Values& defaults,const std::filesystem::path& dir){
     std::filesystem::create_directories(dir);
     std::ofstream report(dir/"stress.csv"),missed(dir/"deadline-exceedances.csv");
@@ -100,4 +101,91 @@ static void catalogEvidence(Instance& plugin,const Codec::Values& defaults,const
     require(bool(dry)&&bool(wet),"Write native render");
     plugin.stop();plugin.state();
     std::cout<<"PASS catalog evidence: native synthetic A/B and 120 seconds processed audio (unpaced)\n";
+}
+
+
+// Separately track work time, wake lateness and completion deadline for
+// three simultaneously prepared instances of the actual loaded plugin.
+// No busy-waiting or process-wide timer/priority changes.
+static void catalogPaced(const char* binary,const Codec::Values& defaults,const std::filesystem::path& dir){
+    using Clock=std::chrono::steady_clock;
+    std::ofstream report(dir/"paced.csv"),missed(dir/"paced-exceedances.csv");
+    require(bool(report)&&bool(missed),"Open paced evidence");
+    report<<"rate,block,instances,cycles,frames_per_instance,period_us,work_p50_us,work_p99_us,work_max_us,wake_p99_us,wake_max_us,work_exceedances,completion_exceedances,peak\n";
+    missed<<"rate,block,cycle,wake_late_us,work_us,completion_late_us,thread_cycles,automation\n";
+    for(double rate:{48000.,96000.}){
+        const int32 block=rate==48000.?256:128;
+        Instance a(binary),b(binary),c(binary);
+        Instance* instances[]{&a,&b,&c};
+        const int count=static_cast<int>(2.*rate/block);
+        std::vector<float> l(block),r(block),ol(block),orr(block);
+        float* ip[]{l.data(),r.data()};float* op[]{ol.data(),orr.data()};
+        AudioBusBuffers ib{},ob{};ib.numChannels=ob.numChannels=2;ib.channelBuffers32=ip;ob.channelBuffers32=op;
+        ProcessData data{};data.processMode=kRealtime;data.symbolicSampleSize=kSample32;data.numSamples=block;
+        data.numInputs=data.numOutputs=1;data.inputs=&ib;data.outputs=&ob;
+        for(unsigned j=0;j<3;++j){
+            auto values=defaults;
+            if(j)for(auto& v:values)v=j==1?.2:.8;
+            instances[j]->preset(values);instances[j]->start(rate,block,kSample32,kRealtime);
+        }
+        ParameterChanges changes(static_cast<int32>(controlCount));
+        const double period=1e6*block/rate;
+        std::vector<double> work,wake;work.reserve(count);wake.reserve(count);
+        unsigned workMiss=0,completionMiss=0;double peak=0.;
+        const auto origin=Clock::now()+std::chrono::milliseconds(20);
+        for(int cycle=0;cycle<count;++cycle){
+            // Absolute schedule: no drift accumulation. Late cycles are
+            // retained, not skipped. This is a diagnostic host, not a DAW.
+            const auto due=origin+std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(double(cycle)*block/rate));
+            const auto endDue=origin+std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(double(cycle+1)*block/rate));
+            std::this_thread::sleep_until(due);
+            const auto woke=Clock::now();
+            const double wakeUs=std::max(0.,std::chrono::duration<double,std::micro>(woke-due).count());
+            for(int i=0;i<block;++i){
+                const double sec=(double(cycle)*block+i)/rate;
+                const double x=.22*std::sin(6.283185307179586*173.*sec)+.12*std::sin(6.283185307179586*419.*sec);
+                l[i]=static_cast<float>(x);r[i]=static_cast<float>(x*.65);
+            }
+            changes.clearQueue();data.inputParameterChanges=nullptr;ib.silenceFlags=0;
+            const bool automated=cycle%19==0;
+            if(automated){
+                for(unsigned i=0;i<controlCount;++i){
+                    int32 q=0;auto* queue=changes.addParameterData(controls[i].id,q);
+                    const auto v=((cycle/19+i)%2)?.15:.85;
+                    require(queue&&queue->addPoint(block/2,v,q)==kResultOk,"Paced automation");
+                }
+                data.inputParameterChanges=&changes;
+            }
+            // QueryThreadCycleTime is a diagnostic counter, not convertible
+            // directly into elapsed CPU time or definitive preemption proof.
+            ULONG64 before=0,after=0;
+            require(QueryThreadCycleTime(GetCurrentThread(),&before)!=0,"Paced CPU cycles before");
+            const auto start=Clock::now();
+            for(auto* p:instances){
+                ob.silenceFlags=0;
+                require(p->audio->process(data)==kResultOk,"Paced loaded callback");
+                for(int i=0;i<block;++i){
+                    require(std::isfinite(ol[i])&&std::isfinite(orr[i]),"Paced nonfinite");
+                    peak=std::max({peak,std::abs(double(ol[i])),std::abs(double(orr[i]))});
+                    require(peak<=32.,"Paced output headroom");
+                }
+            }
+            const auto finish=Clock::now();
+            require(QueryThreadCycleTime(GetCurrentThread(),&after)!=0,"Paced CPU cycles after");
+            const double workUs=std::chrono::duration<double,std::micro>(finish-start).count();
+            const double lateUs=std::max(0.,std::chrono::duration<double,std::micro>(finish-endDue).count());
+            work.push_back(workUs);wake.push_back(wakeUs);
+            workMiss+=workUs>period;completionMiss+=lateUs>0.;
+            if(workUs>period||lateUs>0.)
+                missed<<rate<<','<<block<<','<<cycle<<','<<std::setprecision(12)<<wakeUs<<','<<workUs<<','<<lateUs<<','<<(after-before)<<','<<automated<<'\n';
+        }
+        for(auto* p:instances){p->stop();p->state();}
+        std::sort(work.begin(),work.end());std::sort(wake.begin(),wake.end());
+        const auto q=static_cast<std::size_t>(.99*(count-1));
+        report<<std::setprecision(12)<<rate<<','<<block<<",3,"<<count<<','<<std::uint64_t(count)*block<<','<<period<<','
+              <<work[count/2]<<','<<work[q]<<','<<work.back()<<','<<wake[q]<<','<<wake.back()<<','<<workMiss<<','<<completionMiss<<','<<peak<<'\n';
+        std::cout<<"CATALOG PACED "<<rate<<" 3 instances cycles "<<count<<" work misses "<<workMiss
+                 <<" completion misses "<<completionMiss<<" work p99 us "<<work[q]<<" wake p99 us "<<wake[q]<<'\n';
+    }
+    require(bool(report)&&bool(missed),"Write paced evidence");
 }

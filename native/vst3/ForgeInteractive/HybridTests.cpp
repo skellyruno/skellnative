@@ -280,7 +280,11 @@ int main(int argc,char** argv){
             }
             const auto defaults=preset(presets,"factory-default");
             verifyEditor(plugin,defaults);
-            if(std::getenv("FORGE_CATALOG_EVIDENCE"))catalogEvidence(plugin,defaults,std::filesystem::path(argv[3])/"evidence");
+            if(std::getenv("FORGE_CATALOG_EVIDENCE")){
+                const auto evidence=std::filesystem::path(argv[3])/"evidence";
+                catalogEvidence(plugin,defaults,evidence);
+                catalogPaced(argv[1],defaults,evidence);
+            }
             spacer_capture::captureScales(*plugin.controller,std::filesystem::path(argv[3])/"vocal",forge_layout::W,forge_layout::H);
         }
         PluginContextFactory::instance().setPluginContext(nullptr);

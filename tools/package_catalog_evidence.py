@@ -60,8 +60,19 @@ def main(src,dest,key):
         raise ValueError('Incomplete timing evidence')
     for name in ('stress.csv','deadline-exceedances.csv'):
         (dest/name).write_bytes((src/name).read_bytes())
-    accents={'ember':(255,177,71),'strike':(255,105,98),'ghost':(106,224,199)}
+    accents={'ember':(255,177,71),'strike':(255,105,98),'ghost':(106,224,199),'veil':(173,157,255)}
     count=inspect_bmp(src.parent/'vocal-100percent-0.bmp',accents[key])
+    paced=list(csv.DictReader((src/'paced.csv').open()))
+    late=list(csv.DictReader((src/'paced-exceedances.csv').open()))
+    if len(paced)!=2 or any(int(r['instances'])!=3 for r in paced):
+        raise ValueError('Incomplete paced evidence')
+    if sum(int(r['completion_exceedances']) for r in paced)!=sum(float(r['completion_late_us'])>0 for r in late):
+        raise ValueError('Missing paced completion exceedances')
+    periods={(r['rate'],r['block']):float(r['period_us']) for r in paced}
+    if sum(int(r['work_exceedances']) for r in paced)!=sum(float(r['work_us'])>periods[(r['rate'],r['block'])] for r in late):
+        raise ValueError('Missing paced work exceedances')
+    for name in ('paced.csv','paced-exceedances.csv'):
+        (dest/name).write_bytes((src/name).read_bytes())
     report={'source':'actual loaded VST3; deterministic synthetic fixture; no recorded vocals',
             'sample_rate':48000,'channels':2,'duration_seconds':8,'active_seconds':6,
             'dry_rms':ra,'wet_original_rms':rb,'wet_matching_gain_db':20*math.log10(wet_gain),
@@ -70,6 +81,10 @@ def main(src,dest,key):
             'stress_frames':sum(int(r['frames']) for r in rows),
             'stress_callbacks':sum(int(r['callbacks']) for r in rows),
             'deadline_exceedances':len(misses),'deadline_test_passed':len(misses)==0,
+            'paced_instances':3,'paced_cycles':sum(int(r['cycles']) for r in paced),
+            'paced_work_exceedances':sum(int(r['work_exceedances']) for r in paced),
+            'paced_completion_exceedances':sum(int(r['completion_exceedances']) for r in paced),
+            'paced_method':'absolute sleep_until schedule; three plugin callbacks plus finite-output scan; CI wake latency included only in completion',
             'actual_knob_accent_pixels':count,'physical_fl_studio':'NOT_RUN',
             'listening_approved':False,'release_qualified':False}
     (dest/'evidence.json').write_text(json.dumps(report,indent=2)+'\n')
