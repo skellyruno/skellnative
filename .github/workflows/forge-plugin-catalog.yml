@@ -35,10 +35,10 @@ jobs:
       - uses: actions/checkout@v5
         with:
           repository: skellyruno/skellforge
-          ref: 9bd227d6abcde0b4593ed171c777f6c9ff557ad4
+          ref: 763356bb176b47433dd3ca7d6e43f5bac4e368b7
           path: references/forge
           persist-credentials: false
-      - name: Generate four distinct products and verify editable projects
+      - name: Generate five distinct products and verify editable projects
         shell: pwsh
         run: |
           Push-Location references/forge
@@ -54,7 +54,7 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cmake --build catalog-build --target SkellForgeInstantAdapter SkellForgeGeneratedBinaryTests --config Release --parallel 4
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-      - name: Export validate and independently host-test all four VST3s
+      - name: Export validate and independently host-test all five VST3s
         shell: pwsh
         run: |
           $dll = Get-ChildItem catalog-build/VST3/Release/SkellForgeInstantAdapter.vst3 -Recurse -File -Filter *.vst3 | Select-Object -First 1
@@ -62,7 +62,7 @@ jobs:
           $validator = Get-ChildItem catalog-build -Recurse -File -Filter validator.exe | Select-Object -First 1
           if (-not $dll -or -not $tool -or -not $validator) { throw "Missing qualification binaries" }
           New-Item -ItemType Directory -Path catalog-dist | Out-Null
-          foreach ($key in @("ember","strike","ghost","veil")) {
+          foreach ($key in @("ember","strike","ghost","veil","grasp")) {
             $product = Get-Content "catalog-projects/$key/product.json" -Raw | ConvertFrom-Json
             $out="$PWD/catalog-dist/$key"
             python tools/export_instant_bundle.py $dll.FullName "$PWD/catalog-projects/$key/instant.skellgraph" $out $tool.FullName $validator.FullName
@@ -85,18 +85,18 @@ jobs:
             Copy-Item "catalog-projects/$key/project.zip" "$out/project.zip"
             Copy-Item "catalog-projects/$key/presets" "$out/presets" -Recurse
             Copy-Item ".skell-build-deps/sdk/LICENSE.txt" "$out/LICENSE-Steinberg.txt"
-            $report = @{official_validator="passed"; independent_host="passed"; physical_fl_studio="NOT_RUN"; release_qualified=$false; forge_commit="9bd227d6abcde0b4593ed171c777f6c9ff557ad4"; native_commit=$env:GITHUB_SHA}
+            $report = @{official_validator="passed"; independent_host="passed"; physical_fl_studio="NOT_RUN"; release_qualified=$false; forge_commit="763356bb176b47433dd3ca7d6e43f5bac4e368b7"; native_commit=$env:GITHUB_SHA}
             $report | ConvertTo-Json | Set-Content "$out/qualification.json" -Encoding utf8
           }
       - uses: actions/upload-artifact@v7
         with:
-          name: SkellForge-Plugin-Catalog-R4-Windows-x64-DEV
+          name: SkellForge-Plugin-Catalog-R5-Windows-x64-DEV
           path: catalog-dist/
           if-no-files-found: error
           retention-days: 30
       - uses: actions/upload-artifact@v7
         with:
-          name: SkellForge-Plugin-Catalog-R4-Actual-Editors
+          name: SkellForge-Plugin-Catalog-R5-Actual-Editors
           path: catalog-screenshots/**/*.bmp
           if-no-files-found: error
           retention-days: 30

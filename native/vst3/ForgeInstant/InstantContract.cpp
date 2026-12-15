@@ -94,23 +94,27 @@ bool load(){
         static constexpr unsigned char ghostId[]={0xce,0x81,0xb3,0xa7,0x62,0xd9,0x4d,0x73,0x95,0x22,0xac,0x9e,0x4f,0x6b,0x83,0x03};
         static constexpr const char* veil[]={"Frequency","Q","Gain","Mix"};
         static constexpr unsigned char veilId[]={0xb6,0xc4,0xc8,0x8e,0xd1,0x33,0x47,0xf8,0x99,0x5b,0x27,0x09,0xc4,0x2e,0x55,0x04};
+        static constexpr const char* grasp[]={"Threshold","Depth","Attack","Release"};
+        static constexpr unsigned char graspId[]={0xd1,0xac,0x67,0xb4,0x8e,0x25,0x4e,0x96,0xa9,0xf2,0x79,0xf3,0x6d,0x6b,0x65,0x05};
         const char* const* names=labels;
         const wchar_t* title=L"SIGNAL PROGRAM";
         if(std::memcmp(blob.data()+16,emberId,16)==0){names=ember;title=L"EMBER SATURATION";forgeCatalogStyle=1;}
         else if(std::memcmp(blob.data()+16,strikeId,16)==0){names=strike;title=L"STRIKE TRANSIENT";forgeCatalogStyle=2;}
         else if(std::memcmp(blob.data()+16,ghostId,16)==0){names=ghost;title=L"GHOST SHORT ECHO";forgeCatalogStyle=3;}
         else if(std::memcmp(blob.data()+16,veilId,16)==0){names=veil;title=L"VEIL PARAMETRIC EQ";forgeCatalogStyle=4;}
+        else if(std::memcmp(blob.data()+16,graspId,16)==0){names=grasp;title=L"GRASP COMPRESSION";forgeCatalogStyle=5;}
         forgeModuleCount=1;forgeModules[0]={title,0,4};
         for(unsigned i=0;i<4;++i){
             const auto initial=dbl(blob.data()+112+8*i);
             // Display ranges only: normalized host state and DSP are unchanged.
             struct Display {const char* unit;double low,high;};
-            static constexpr Display ranges[5][4]={
+            static constexpr Display ranges[6][4]={
                 {{"ratio",0.,1.},{"ratio",0.,1.},{"ratio",0.,1.},{"ratio",0.,1.}},
                 {{"x",1.,5.},{"ms",.08,.88},{"%",0.,100.},{"x",.5,1.5}},
                 {{"%",-100.,100.},{"ms",1.,10.},{"ms",20.,200.},{"%",0.,100.}},
                 {{"ms",15.,200.},{"%",0.,100.},{"ms",.1,1.1},{"x",.5,1.5}},
-                {{"Hz",100.,8000.},{"x",.5,4.},{"dB",-12.,12.},{"%",0.,100.}}
+                {{"Hz",100.,8000.},{"x",.5,4.},{"dB",-12.,12.},{"%",0.,100.}},
+                {{"dB",-30.,-6.},{"%",0.,100.},{"ms",1.,30.},{"ms",30.,300.}}
             };
             const auto& v=ranges[forgeCatalogStyle][i];
             controls[i]={le(blob.data()+96+4*i),names[i],names[i],v.unit,v.low,v.high,

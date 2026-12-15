@@ -60,7 +60,7 @@ def main(src,dest,key):
         raise ValueError('Incomplete timing evidence')
     for name in ('stress.csv','deadline-exceedances.csv'):
         (dest/name).write_bytes((src/name).read_bytes())
-    accents={'ember':(255,177,71),'strike':(255,105,98),'ghost':(106,224,199),'veil':(173,157,255)}
+    accents={'ember':(255,177,71),'strike':(255,105,98),'ghost':(106,224,199),'veil':(173,157,255),'grasp':(101,183,255)}
     count=inspect_bmp(src.parent/'vocal-100percent-0.bmp',accents[key])
     paced=list(csv.DictReader((src/'paced.csv').open()))
     late=list(csv.DictReader((src/'paced-exceedances.csv').open()))
@@ -84,7 +84,9 @@ def main(src,dest,key):
             'paced_instances':3,'paced_cycles':sum(int(r['cycles']) for r in paced),
             'paced_work_exceedances':sum(int(r['work_exceedances']) for r in paced),
             'paced_completion_exceedances':sum(int(r['completion_exceedances']) for r in paced),
-            'paced_method':'absolute sleep_until schedule; three plugin callbacks plus finite-output scan; CI wake latency included only in completion',
+            'paced_method':'absolute schedule using high-resolution waitable timer when supported; three plugin callbacks plus finite-output scan; CI wake latency included only in completion',
+            'paced_timer_modes':[r['timer_mode'] for r in paced],
+            'paced_timer_fallbacks':sum(int(r['fallback_waits']) for r in paced),
             'actual_knob_accent_pixels':count,'physical_fl_studio':'NOT_RUN',
             'listening_approved':False,'release_qualified':False}
     (dest/'evidence.json').write_text(json.dumps(report,indent=2)+'\n')

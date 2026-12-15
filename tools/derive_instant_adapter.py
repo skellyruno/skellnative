@@ -22,20 +22,20 @@ def emit(source,dest):
     # Catalog-only paint changes. The shared static editors and unknown
     # generated identities retain their verified existing appearance.
     c=replace(c,'const COLORREF green=RGB(141,255,68),muted=RGB(142,157,143),white=RGB(241,246,240);',
-        'const COLORREF green=forgeCatalogStyle==1?RGB(255,177,71):forgeCatalogStyle==2?RGB(255,105,98):forgeCatalogStyle==3?RGB(106,224,199):forgeCatalogStyle==4?RGB(173,157,255):RGB(141,255,68),muted=RGB(142,157,143),white=RGB(241,246,240);')
+        'const COLORREF green=forgeCatalogStyle==1?RGB(255,177,71):forgeCatalogStyle==2?RGB(255,105,98):forgeCatalogStyle==3?RGB(106,224,199):forgeCatalogStyle==4?RGB(173,157,255):forgeCatalogStyle==5?RGB(101,183,255):RGB(141,255,68),muted=RGB(142,157,143),white=RGB(241,246,240);')
     c=replace(c,'labels_.draw(dc,L"SKELL FORGE",26,FW_BOLD,20,14,280,38,white,DT_LEFT);',
-        'labels_.draw(dc,forgeCatalogStyle==1?L"EMBER":forgeCatalogStyle==2?L"STRIKE":forgeCatalogStyle==3?L"GHOST":forgeCatalogStyle==4?L"VEIL":L"SKELL FORGE",26,FW_BOLD,20,14,280,38,white,DT_LEFT);')
+        'labels_.draw(dc,forgeCatalogStyle==1?L"EMBER":forgeCatalogStyle==2?L"STRIKE":forgeCatalogStyle==3?L"GHOST":forgeCatalogStyle==4?L"VEIL":forgeCatalogStyle==5?L"GRASP":L"SKELL FORGE",26,FW_BOLD,20,14,280,38,white,DT_LEFT);')
     c=replace(c,'labels_.draw(dc,L"GENERATED / DEV",12,FW_NORMAL,W-200,18,180,30,green,DT_RIGHT);',
         'labels_.draw(dc,forgeCatalogStyle?L"SKELL FORGE / DEV":L"GENERATED / DEV",12,FW_NORMAL,W-200,18,180,30,green,DT_RIGHT);')
     c=replace(c,'fill(dc,x,y,panelWidth,190,RGB(19,25,22));',
-        'fill(dc,x,y,panelWidth,190,forgeCatalogStyle==1?RGB(29,24,18):forgeCatalogStyle==2?RGB(29,21,21):forgeCatalogStyle==3?RGB(17,28,27):forgeCatalogStyle==4?RGB(25,23,33):RGB(19,25,22));')
+        'fill(dc,x,y,panelWidth,190,forgeCatalogStyle==1?RGB(29,24,18):forgeCatalogStyle==2?RGB(29,21,21):forgeCatalogStyle==3?RGB(17,28,27):forgeCatalogStyle==4?RGB(25,23,33):forgeCatalogStyle==5?RGB(18,25,34):RGB(19,25,22));')
     c=replace(c,'fill(dc,x,y,panelWidth,31,RGB(30,39,33));',
-        'fill(dc,x,y,panelWidth,31,forgeCatalogStyle==1?RGB(53,39,24):forgeCatalogStyle==2?RGB(50,30,30):forgeCatalogStyle==3?RGB(25,47,43):forgeCatalogStyle==4?RGB(40,34,58):RGB(30,39,33));')
+        'fill(dc,x,y,panelWidth,31,forgeCatalogStyle==1?RGB(53,39,24):forgeCatalogStyle==2?RGB(50,30,30):forgeCatalogStyle==3?RGB(25,47,43):forgeCatalogStyle==4?RGB(40,34,58):forgeCatalogStyle==5?RGB(26,43,62):RGB(30,39,33));')
     c=replace(c,'if(std::strcmp(p.unit,"ratio")==0)std::swprintf(value,64,L"%.0f%%",physical*100.);',
         'if(std::strcmp(p.unit,"ratio")==0)std::swprintf(value,64,L"%.0f%%",physical*100.);\n        else if(std::strcmp(p.unit,"%")==0)std::swprintf(value,64,L"%.0f%%",physical);\n        else if(std::strcmp(p.unit,"x")==0)std::swprintf(value,64,L"%.2fx",physical);\n        else if(std::strcmp(p.unit,"ms")==0)std::swprintf(value,64,physical>=10.?L"%.0f ms":L"%.2f ms",physical);')
     # Cached GDI pens must use the same accent as the actual panel.
     c=replace(c,'Editor::Editor(Controller& c):owner_(c),delegate_{c},knobs_(controls,delegate_){',
-        'Editor::Editor(Controller& c):owner_(c),delegate_{c},knobs_(controls,delegate_),pens_(forgeCatalogStyle==1?RGB(255,177,71):forgeCatalogStyle==2?RGB(255,105,98):forgeCatalogStyle==3?RGB(106,224,199):forgeCatalogStyle==4?RGB(173,157,255):RGB(141,255,68)){')
+        'Editor::Editor(Controller& c):owner_(c),delegate_{c},knobs_(controls,delegate_),pens_(forgeCatalogStyle==1?RGB(255,177,71):forgeCatalogStyle==2?RGB(255,105,98):forgeCatalogStyle==3?RGB(106,224,199):forgeCatalogStyle==4?RGB(173,157,255):forgeCatalogStyle==5?RGB(101,183,255):RGB(141,255,68)){')
     c=replace(c,'physical>=10.?L"%.0f ms":L"%.2f ms"','physical>=10.?L"%.1f ms":L"%.2f ms"')
     c=replace(c,'if(p.logarithmic&&physical>=1000)std::swprintf(value,64,L"%.2f kHz",physical/1000.);',
         'if(std::strcmp(p.unit,"Hz")==0&&physical>=1000)std::swprintf(value,64,L"%.2f kHz",physical/1000.);\n        else if(std::strcmp(p.unit,"Hz")==0)std::swprintf(value,64,L"%.0f Hz",physical);')

@@ -104,6 +104,40 @@ static void catalogEvidence(Instance& plugin,const Codec::Values& defaults,const
 }
 
 
+// Diagnostic-host-only timer. No global timer-resolution or priority changes.
+// If high-resolution waitable timers are unavailable, retain the old wait
+// strategy and count every fallback. Never skip late cycles.
+class CatalogWait {
+    HANDLE timer_=nullptr;
+    unsigned fallback_=0;
+public:
+    CatalogWait() noexcept {
+        timer_=CreateWaitableTimerExW(nullptr,nullptr,0x00000002u,TIMER_ALL_ACCESS);
+    }
+    ~CatalogWait(){if(timer_)CloseHandle(timer_);}
+    CatalogWait(const CatalogWait&)=delete;
+    CatalogWait& operator=(const CatalogWait&)=delete;
+    const char* mode()const noexcept{return timer_?"high_resolution_waitable_timer":"sleep_until_fallback";}
+    unsigned fallback()const noexcept{return fallback_;}
+    void until(std::chrono::steady_clock::time_point due){
+        using Clock=std::chrono::steady_clock;
+        const auto now=Clock::now();
+        if(now>=due)return;
+        if(timer_){
+            const auto units=std::chrono::duration_cast<std::chrono::duration<long long,std::ratio<1,10000000>>>(due-now).count();
+            LARGE_INTEGER delay{};delay.QuadPart=-std::max<long long>(1,units);
+            if(SetWaitableTimer(timer_,&delay,0,nullptr,nullptr,FALSE)&&WaitForSingleObject(timer_,INFINITE)==WAIT_OBJECT_0){
+                // A sub-tick early wake is still accounted for; do not
+                // start processing a block before its requested boundary.
+                if(Clock::now()>=due)return;
+                LARGE_INTEGER tail{};tail.QuadPart=-1;
+                if(SetWaitableTimer(timer_,&tail,0,nullptr,nullptr,FALSE)&&WaitForSingleObject(timer_,INFINITE)==WAIT_OBJECT_0&&Clock::now()>=due)return;
+            }
+        }
+        ++fallback_;std::this_thread::sleep_until(due);
+    }
+};
+
 // Separately track work time, wake lateness and completion deadline for
 // three simultaneously prepared instances of the actual loaded plugin.
 // No busy-waiting or process-wide timer/priority changes.
@@ -111,13 +145,14 @@ static void catalogPaced(const char* binary,const Codec::Values& defaults,const 
     using Clock=std::chrono::steady_clock;
     std::ofstream report(dir/"paced.csv"),missed(dir/"paced-exceedances.csv");
     require(bool(report)&&bool(missed),"Open paced evidence");
-    report<<"rate,block,instances,cycles,frames_per_instance,period_us,work_p50_us,work_p99_us,work_max_us,wake_p99_us,wake_max_us,work_exceedances,completion_exceedances,peak\n";
+    report<<"rate,block,instances,cycles,frames_per_instance,period_us,work_p50_us,work_p99_us,work_max_us,wake_p99_us,wake_max_us,work_exceedances,completion_exceedances,peak,timer_mode,fallback_waits\n";
     missed<<"rate,block,cycle,wake_late_us,work_us,completion_late_us,thread_cycles,automation\n";
     for(double rate:{48000.,96000.}){
         const int32 block=rate==48000.?256:128;
         Instance a(binary),b(binary),c(binary);
         Instance* instances[]{&a,&b,&c};
-        const int count=static_cast<int>(2.*rate/block);
+        const int count=static_cast<int>(5.*rate/block);
+        CatalogWait waiter;
         std::vector<float> l(block),r(block),ol(block),orr(block);
         float* ip[]{l.data(),r.data()};float* op[]{ol.data(),orr.data()};
         AudioBusBuffers ib{},ob{};ib.numChannels=ob.numChannels=2;ib.channelBuffers32=ip;ob.channelBuffers32=op;
@@ -138,7 +173,7 @@ static void catalogPaced(const char* binary,const Codec::Values& defaults,const 
             // retained, not skipped. This is a diagnostic host, not a DAW.
             const auto due=origin+std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(double(cycle)*block/rate));
             const auto endDue=origin+std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(double(cycle+1)*block/rate));
-            std::this_thread::sleep_until(due);
+            waiter.until(due);
             const auto woke=Clock::now();
             const double wakeUs=std::max(0.,std::chrono::duration<double,std::micro>(woke-due).count());
             for(int i=0;i<block;++i){
@@ -183,9 +218,9 @@ static void catalogPaced(const char* binary,const Codec::Values& defaults,const 
         std::sort(work.begin(),work.end());std::sort(wake.begin(),wake.end());
         const auto q=static_cast<std::size_t>(.99*(count-1));
         report<<std::setprecision(12)<<rate<<','<<block<<",3,"<<count<<','<<std::uint64_t(count)*block<<','<<period<<','
-              <<work[count/2]<<','<<work[q]<<','<<work.back()<<','<<wake[q]<<','<<wake.back()<<','<<workMiss<<','<<completionMiss<<','<<peak<<'\n';
+              <<work[count/2]<<','<<work[q]<<','<<work.back()<<','<<wake[q]<<','<<wake.back()<<','<<workMiss<<','<<completionMiss<<','<<peak<<','<<waiter.mode()<<','<<waiter.fallback()<<'\n';
         std::cout<<"CATALOG PACED "<<rate<<" 3 instances cycles "<<count<<" work misses "<<workMiss
-                 <<" completion misses "<<completionMiss<<" work p99 us "<<work[q]<<" wake p99 us "<<wake[q]<<'\n';
+                 <<" completion misses "<<completionMiss<<" work p99 us "<<work[q]<<" wake p99 us "<<wake[q]<<" timer "<<waiter.mode()<<" fallbacks "<<waiter.fallback()<<'\n';
     }
     require(bool(report)&&bool(missed),"Write paced evidence");
 }
