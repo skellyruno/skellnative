@@ -39,7 +39,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           repository: skellyruno/skellforge
-          ref: bc99da6762670de2fe411cd062dc800e4b22bd81
+          ref: 5fbfbba491b43aaf9b384224b4f7971843ca348d
           path: references/forge
           persist-credentials: false
       - name: Generate independent original reference fixtures
@@ -102,6 +102,24 @@ jobs:
           $test = Get-ChildItem instant-build -Recurse -File -Filter SkellForgeGeneratedBinaryTests.exe | Select-Object -First 1
           $env:FORGE_EXPECTED_PLUGIN_NAME="Skell Forge 9514EA3B4128 Signal DEV"
           & $test.FullName "$PWD/instant-exports/Skell Forge 9514EA3B4128 Signal DEV.vst3" "$PWD/ref-signal/presets" "$PWD/instant-screenshots/signal"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Export original fractional delay and compare to direct DSP
+        shell: pwsh
+        run: |
+          python tools/generate_signal_reference.py references/forge ref-delay instant-delay.skellgraph --delay
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $dll = Get-ChildItem instant-build/VST3/Release/SkellForgeInstantAdapter.vst3 -Recurse -File -Filter *.vst3 | Select-Object -First 1
+          $tool = Get-ChildItem instant-build -Recurse -File -Filter moduleinfotool.exe | Select-Object -First 1
+          $validator = Get-ChildItem instant-build -Recurse -File -Filter validator.exe | Select-Object -First 1
+          python tools/export_instant_bundle.py $dll.FullName instant-delay.skellgraph instant-exports $tool.FullName $validator.FullName
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake -S native/vst3/ForgeGenerated -B instant-build "-DSKELLFORGE_GENERATED_DIR=$PWD/ref-delay"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build instant-build --target SkellForgeGeneratedBinaryTests --config Release --parallel 4
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $test = Get-ChildItem instant-build -Recurse -File -Filter SkellForgeGeneratedBinaryTests.exe | Select-Object -First 1
+          $env:FORGE_EXPECTED_PLUGIN_NAME="Skell Forge C483D54F6BC3 Signal DEV"
+          & $test.FullName "$PWD/instant-exports/Skell Forge C483D54F6BC3 Signal DEV.vst3" "$PWD/ref-delay/presets" "$PWD/instant-screenshots/delay"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Bundle validated native kit into self-contained Studio setup
         shell: pwsh

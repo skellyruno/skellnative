@@ -49,13 +49,63 @@ template<class T> int run(void* p,const T*const* in,T*const* out,std::size_t n,c
 extern "C" int forge_host_process32(void* p,const float*const* i,float*const* o,std::size_t n,const ForgeHybridEvent* e,unsigned k)noexcept{return run(p,i,o,n,e,k);}
 extern "C" int forge_host_process64(void* p,const double*const* i,double*const* o,std::size_t n,const ForgeHybridEvent* e,unsigned k)noexcept{return run(p,i,o,n,e,k);}
 '''
-def main(source,dest,pack):
+DELAY_SOURCE='t0=delay(x,.001+.249*p0); out=(x*(1-p1)+t0*p1)*(1+p2)*p3'
+DELAY_PRODUCT='c483d54f-6bc3-4f7d-95bd-3d7a699d6d87'
+DELAY_CPP=r'''
+#include <array>
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <cstddef>
+#include <new>
+#include <vector>
+#include "GeneratedControls.h"
+struct ForgeHybridEvent {std::uint32_t offset,id;double value;};
+struct State{
+    std::array<double,4> p{};
+    std::array<std::vector<double>,2> history;
+    std::array<std::size_t,2> time{};
+    double dt;
+    explicit State(double rate):dt(1./rate){
+        for(unsigned i=0;i<4;++i)p[i]=forge_generated::controls[i].normalizedDefault;
+        for(auto& channel:history)channel.assign(static_cast<std::size_t>(std::ceil(.25/dt))+2,0.);
+    }
+};
+static double clean(double x)noexcept{return std::isfinite(x)&&std::abs(x)>=1e-30?std::clamp(x,-32.,32.):0.;}
+static double tick(State& a,double x,unsigned c)noexcept{
+    x=clean(x);
+    const double seconds=clean(.001+clean(.249*a.p[0]));
+    const double lag=std::clamp(seconds/a.dt,1.,.25/a.dt);
+    const auto whole=static_cast<std::size_t>(lag);const auto fraction=lag-static_cast<double>(whole);
+    auto& h=a.history[c];auto& t=a.time[c];
+    const auto n=h.size();const auto read=(t+n-whole)%n;
+    const auto delayed=clean(h[read]+(h[(read+n-1)%n]-h[read])*fraction);
+    h[t]=x;t=(t+1)%n;
+    const auto mix=clean(clean(x*clean(1.-a.p[1]))+clean(delayed*a.p[1]));
+    return clean(clean(mix*clean(1.+a.p[2]))*a.p[3]);
+}
+extern "C" void* forge_host_create(double rate,std::size_t)noexcept{try{return new State(rate);}catch(...){return nullptr;}}
+extern "C" void forge_host_destroy(void* p)noexcept{delete static_cast<State*>(p);}
+extern "C" unsigned forge_host_latency(void*)noexcept{return 0;}
+template<class T> int run(void* p,const T*const* in,T*const* out,std::size_t n,const ForgeHybridEvent* e,unsigned k)noexcept{
+    auto& a=*static_cast<State*>(p);unsigned j=0;
+    for(std::size_t i=0;i<=n;++i){
+        while(j<k&&e[j].offset==i){for(unsigned q=0;q<4;++q)if(forge_generated::controls[q].id==e[j].id)a.p[q]=e[j].value;++j;}
+        if(i<n){const auto l=in[0][i],r=in[1][i];out[0][i]=static_cast<T>(tick(a,l,0));out[1][i]=static_cast<T>(tick(a,r,1));}
+    }
+    return j==k;
+}
+extern "C" int forge_host_process32(void* p,const float*const* i,float*const* o,std::size_t n,const ForgeHybridEvent* e,unsigned k)noexcept{return run(p,i,o,n,e,k);}
+extern "C" int forge_host_process64(void* p,const double*const* i,double*const* o,std::size_t n,const ForgeHybridEvent* e,unsigned k)noexcept{return run(p,i,o,n,e,k);}
+'''
+def main(source,dest,pack,delay=False):
     sys.path.insert(0,str(source.resolve()))
     from skellforge.factory_signal_plugin import SignalSession
-    s=SignalSession(SOURCE,PRODUCT);m=s.manifest
-    dest.mkdir();(dest/'host.cpp').write_text(CPP,encoding='utf-8')
+    program,product,code=(DELAY_SOURCE,DELAY_PRODUCT,DELAY_CPP) if delay else (SOURCE,PRODUCT,CPP)
+    s=SignalSession(program,product);m=s.manifest
+    dest.mkdir();(dest/'host.cpp').write_text(code,encoding='utf-8')
     (dest/'manifest.json').write_text(json.dumps(m),encoding='utf-8')
-    name='Skell Forge '+PRODUCT.replace('-','')[:12].upper()+' DEV'
+    name='Skell Forge '+product.replace('-','')[:12].upper()+' DEV'
     (dest/'product.txt').write_text(name,encoding='ascii')
     c=['#pragma once','#include <cstdint>','#include <cstddef>','namespace forge_generated {',
        'struct Control{std::uint32_t id;const char* key;const char* title;const char* unit;double low,high,initial,normalizedDefault;bool logarithmic;};','inline constexpr Control controls[]={']
@@ -73,4 +123,4 @@ def main(source,dest,pack):
     for name,values in (('factory-default',[.5]*4),('dry-vocal',[.2]*4),('wide-vocal',[.8]*4)):
         (presets/(name+'.forgepreset')).write_bytes(fp+struct.pack('<4d',*values))
     s.export_instant(pack)
-if __name__=='__main__':main(*map(Path,sys.argv[1:]))
+if __name__=='__main__':main(*map(Path,sys.argv[1:4]),delay=sys.argv[4:]==['--delay'])
