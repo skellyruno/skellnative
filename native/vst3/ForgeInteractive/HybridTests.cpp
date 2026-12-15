@@ -93,12 +93,12 @@ public:
         require(stream.seek(0,IBStream::kIBSeekSet,nullptr)==kResultOk,"Rewind preset");
         require(component->setState(&stream)==kResultOk,"Restore active preset");
     }
-    void start(double rate,int32 block,int32 format) {
+    void start(double rate,int32 block,int32 format,int32 mode=kOffline) {
         SpeakerArrangement stereo=SpeakerArr::kStereo;
         require(audio->setBusArrangements(&stereo,1,&stereo,1)==kResultOk,"Stereo arrangement");
         require(component->activateBus(kAudio,kInput,0,true)==kResultOk,"Activate input");
         require(component->activateBus(kAudio,kOutput,0,true)==kResultOk,"Activate output");
-        ProcessSetup setup{kOffline,format,block,rate};
+        ProcessSetup setup{mode,format,block,rate};
         require(audio->setupProcessing(setup)==kResultOk,"Setup processing");
 #ifdef FORGE_GENERIC_LAYOUT
         require(audio->getLatencySamples()==0,"Original live chain should have zero declared latency");
@@ -251,6 +251,7 @@ template<class T> void check(Instance& plugin,double rate,int32 block,const Code
 #endif
     plugin.stop();plugin.state();
 }
+#include "CatalogEvidence.h"
 int main(int argc,char** argv){
     if(argc!=4)return EXIT_FAILURE;
     try{
@@ -279,6 +280,7 @@ int main(int argc,char** argv){
             }
             const auto defaults=preset(presets,"factory-default");
             verifyEditor(plugin,defaults);
+            if(std::getenv("FORGE_CATALOG_EVIDENCE"))catalogEvidence(plugin,defaults,std::filesystem::path(argv[3])/"evidence");
             spacer_capture::captureScales(*plugin.controller,std::filesystem::path(argv[3])/"vocal",forge_layout::W,forge_layout::H);
         }
         PluginContextFactory::instance().setPluginContext(nullptr);
