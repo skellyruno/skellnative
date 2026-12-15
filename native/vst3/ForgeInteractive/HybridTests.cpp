@@ -172,9 +172,14 @@ static void verifyState(Instance& plugin,const Codec::Values& expected){
 static void verifyEditor(Instance& plugin,const Codec::Values& defaults){
     plugin.preset(defaults);plugin.state();auto host=owned(new GestureHost);
     require(plugin.controller->setComponentHandler(host.get())==kResultOk,"Host handler");
-    spacer_capture::Surface surface(forge_layout::W,forge_layout::H);auto view=owned(plugin.controller->createView(ViewType::kEditor));
-    require(view&&view->attached(surface.window,kPlatformTypeHWND)==kResultOk,"Attach vocal editor");
-    ViewRect size(0,0,forge_layout::W,forge_layout::H);require(view->onSize(&size)==kResultOk,"Resize vocal editor");
+    const int expectedHeight=std::getenv("FORGE_CATALOG_PRO")?470:forge_layout::H;
+    auto view=owned(plugin.controller->createView(ViewType::kEditor));
+    require(bool(view),"Create vocal editor");
+    ViewRect nativeSize{};require(view->getSize(&nativeSize)==kResultOk&&
+        nativeSize.getWidth()==forge_layout::W&&nativeSize.getHeight()==expectedHeight,"Actual editor logical geometry");
+    spacer_capture::Surface surface(forge_layout::W,expectedHeight);
+    require(view->attached(surface.window,kPlatformTypeHWND)==kResultOk,"Attach vocal editor");
+    ViewRect size(0,0,forge_layout::W,expectedHeight);require(view->onSize(&size)==kResultOk,"Resize vocal editor");
     spacer_capture::pump(30);auto child=GetWindow(surface.window,GW_CHILD);require(child!=nullptr,"Actual HWND");
     for(unsigned i=0;i<controlCount;++i){
         const int x=forge_layout::center(i),y=173+forge_layout::rowY(i);
