@@ -63,6 +63,14 @@ public:
             ParameterInfo p{};require(controller->getParameterInfo(i,p)==kResultOk,"Parameter info");
             require(p.id==controls[i].id && p.defaultNormalizedValue==controls[i].normalizedDefault &&
                     (p.flags&ParameterInfo::kCanAutomate),"Generated parameter ID/default/automation");
+            if(std::getenv("FORGE_CATALOG_PHYSICAL")){
+                for(double v:{0.,.25,.5,.75,1.}){
+                    const auto expected=controls[i].low+(controls[i].high-controls[i].low)*v;
+                    const auto actual=controller->normalizedParamToPlain(p.id,v);
+                    require(std::abs(actual-expected)<1e-9,"Physical control mapping");
+                    require(std::abs(controller->plainParamToNormalized(p.id,actual)-v)<1e-9,"Physical control round trip");
+                }
+            }
         }
     }
     void state() {
@@ -250,8 +258,17 @@ int main(int argc,char** argv){
         HostApplication context;PluginContextFactory::instance().setPluginContext(&context);
         {
             Instance plugin(argv[1]);const std::filesystem::path presets(argv[2]);
-            for(const auto* name:{"factory-default","dry-vocal","wide-vocal"}){
-                auto values=preset(presets,name);
+            std::vector<std::string> names{"factory-default","dry-vocal","wide-vocal"};
+            if(std::getenv("FORGE_CATALOG_PHYSICAL")){
+                for(const auto& entry:std::filesystem::directory_iterator(presets)){
+                    const auto stem=entry.path().stem().string();
+                    if(entry.is_regular_file()&&entry.path().extension()==".forgepreset"&&stem.rfind("catalog-",0)==0)names.push_back(stem);
+                }
+                require(names.size()==6,"Missing named catalog presets");
+                std::sort(names.begin()+3,names.end());
+            }
+            for(const auto& name:names){
+                auto values=preset(presets,name.c_str());
                 for(double rate:{44100.,48000.,96000.,192000.})
                     for(int32 block:{64,256}){check<float>(plugin,rate,block,values);check<double>(plugin,rate,block,values);}
             }
@@ -265,6 +282,6 @@ int main(int argc,char** argv){
             spacer_capture::captureScales(*plugin.controller,std::filesystem::path(argv[3])/"vocal",forge_layout::W,forge_layout::H);
         }
         PluginContextFactory::instance().setPluginContext(nullptr);
-        std::cout<<"PASS: 48 loaded vocal-suite cases, backend latency, automation, state and real captures\n";return EXIT_SUCCESS;
+        std::cout<<"PASS: "<<(std::getenv("FORGE_CATALOG_PHYSICAL")?96:48)<<" loaded vocal-suite cases, backend latency, automation, state and real captures\n";return EXIT_SUCCESS;
     }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return EXIT_FAILURE;}
 }

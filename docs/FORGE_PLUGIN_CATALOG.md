@@ -1,3 +1,6 @@
 # Forge first product catalog R1
 
 Pinned Forge generator: 77c479c66272b78e8fcf91b5aa0563f16c84f063. Three new Signal DEV identities (Ember, Strike, Ghost); exact UUID-specific friendly knob labels and module titles in the existing native adapter. Registered UUID-derived host class names deliberately remain unchanged across exporter/Studio contracts. Separate Windows job uses existing public SDK cache, independently compiled direct DSP references, official validator, host parameter/automation/state parity, and real editor capture. Export only after all three pass. Generic inherited editor; physical FL Studio, listening, high-rate automation smoothing and long-session real-time testing outstanding. Existing products and ABI unchanged. No private dependency pins changed.
+
+## R2
+R1 verified all three official validators (47 each), 48 loaded binary cases each, actual five-scale editors. R2 pins Forge 04c2e41a84904a71a0d4acf56d6d4edc5a029252, adds product-specific accents and titles, exact physical mappings only for catalog UUIDs, 3 extra authored presets per plugin, host mapping round-trips and all named preset audio/state tests, preserves original DSP/normalized IDs and registered names. Source-project presets and manual recipes included; no host-specific preset installation claim. No release or merge.

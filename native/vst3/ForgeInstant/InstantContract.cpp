@@ -17,6 +17,7 @@ std::array<double,capacity> initialTargets{};
 ForgeModule forgeModules[6]{};
 unsigned forgeModuleCount=0;
 bool forgeUnified=false;
+unsigned forgeCatalogStyle=0;
 std::array<unsigned char,32> forgeFingerprint{};
 Steinberg::FUID forgeProcessor,forgeController;
 std::string forgeName;
@@ -93,13 +94,23 @@ bool load(){
         static constexpr unsigned char ghostId[]={0xce,0x81,0xb3,0xa7,0x62,0xd9,0x4d,0x73,0x95,0x22,0xac,0x9e,0x4f,0x6b,0x83,0x03};
         const char* const* names=labels;
         const wchar_t* title=L"SIGNAL PROGRAM";
-        if(std::memcmp(blob.data()+16,emberId,16)==0){names=ember;title=L"EMBER SATURATION";}
-        else if(std::memcmp(blob.data()+16,strikeId,16)==0){names=strike;title=L"STRIKE TRANSIENT";}
-        else if(std::memcmp(blob.data()+16,ghostId,16)==0){names=ghost;title=L"GHOST SHORT ECHO";}
+        if(std::memcmp(blob.data()+16,emberId,16)==0){names=ember;title=L"EMBER SATURATION";forgeCatalogStyle=1;}
+        else if(std::memcmp(blob.data()+16,strikeId,16)==0){names=strike;title=L"STRIKE TRANSIENT";forgeCatalogStyle=2;}
+        else if(std::memcmp(blob.data()+16,ghostId,16)==0){names=ghost;title=L"GHOST SHORT ECHO";forgeCatalogStyle=3;}
         forgeModuleCount=1;forgeModules[0]={title,0,4};
         for(unsigned i=0;i<4;++i){
             const auto initial=dbl(blob.data()+112+8*i);
-            controls[i]={le(blob.data()+96+4*i),names[i],names[i],"ratio",0.,1.,initial,initial,false};
+            // Display ranges only: normalized host state and DSP are unchanged.
+            struct Display {const char* unit;double low,high;};
+            static constexpr Display ranges[4][4]={
+                {{"ratio",0.,1.},{"ratio",0.,1.},{"ratio",0.,1.},{"ratio",0.,1.}},
+                {{"x",1.,5.},{"ms",.08,.88},{"%",0.,100.},{"x",.5,1.5}},
+                {{"%",-100.,100.},{"ms",1.,10.},{"ms",20.,200.},{"%",0.,100.}},
+                {{"ms",15.,200.},{"%",0.,100.},{"ms",.1,1.1},{"x",.5,1.5}}
+            };
+            const auto& v=ranges[forgeCatalogStyle][i];
+            controls[i]={le(blob.data()+96+4*i),names[i],names[i],v.unit,v.low,v.high,
+                         v.low+(v.high-v.low)*initial,initial,false};
             initialTargets[i]=dbl(blob.data()+144+8*i);
         }
         controlCount=4;

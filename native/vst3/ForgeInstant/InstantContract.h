@@ -16,6 +16,7 @@ struct ForgeModule { const wchar_t* title; unsigned first,count; };
 extern ForgeModule forgeModules[6];
 extern unsigned forgeModuleCount;
 extern bool forgeUnified;
+extern unsigned forgeCatalogStyle;
 extern std::array<unsigned char,32> forgeFingerprint;
 extern Steinberg::FUID forgeProcessor,forgeController;
 extern std::string forgeName;

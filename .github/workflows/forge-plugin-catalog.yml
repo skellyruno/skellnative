@@ -35,7 +35,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           repository: skellyruno/skellforge
-          ref: 77c479c66272b78e8fcf91b5aa0563f16c84f063
+          ref: 04c2e41a84904a71a0d4acf56d6d4edc5a029252
           path: references/forge
           persist-credentials: false
       - name: Generate three distinct products and verify editable projects
@@ -75,23 +75,25 @@ jobs:
             }
             $test = Get-ChildItem catalog-build -Recurse -File -Filter SkellForgeGeneratedBinaryTests.exe | Select-Object -First 1
             $env:FORGE_EXPECTED_PLUGIN_NAME=$product.registered_name
+            $env:FORGE_CATALOG_PHYSICAL="1"
             & $test.FullName "$out/$($product.registered_name).vst3" "$PWD/catalog-projects/$key/reference/presets" "$PWD/catalog-screenshots/$key"
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
             Copy-Item "catalog-projects/$key/product.json" "$out/product.json"
             Copy-Item "catalog-projects/$key/project.zip" "$out/project.zip"
+            Copy-Item "catalog-projects/$key/presets" "$out/presets" -Recurse
             Copy-Item ".skell-build-deps/sdk/LICENSE.txt" "$out/LICENSE-Steinberg.txt"
-            $report = @{official_validator="passed"; independent_host="passed"; physical_fl_studio="NOT_RUN"; release_qualified=$false; forge_commit="77c479c66272b78e8fcf91b5aa0563f16c84f063"; native_commit=$env:GITHUB_SHA}
+            $report = @{official_validator="passed"; independent_host="passed"; physical_fl_studio="NOT_RUN"; release_qualified=$false; forge_commit="04c2e41a84904a71a0d4acf56d6d4edc5a029252"; native_commit=$env:GITHUB_SHA}
             $report | ConvertTo-Json | Set-Content "$out/qualification.json" -Encoding utf8
           }
       - uses: actions/upload-artifact@v7
         with:
-          name: SkellForge-First-Plugin-Catalog-Windows-x64-DEV
+          name: SkellForge-Plugin-Catalog-R2-Windows-x64-DEV
           path: catalog-dist/
           if-no-files-found: error
           retention-days: 30
       - uses: actions/upload-artifact@v7
         with:
-          name: SkellForge-First-Plugin-Catalog-Actual-Editors
+          name: SkellForge-Plugin-Catalog-R2-Actual-Editors
           path: catalog-screenshots/**/*.bmp
           if-no-files-found: error
           retention-days: 30

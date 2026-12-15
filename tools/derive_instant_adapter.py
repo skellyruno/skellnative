@@ -19,5 +19,19 @@ def emit(source,dest):
     c=replace(c,'using Codec=forgehost::State<controlCount>;','using Codec=InstantCodec;')
     c=replace(c,'for(const auto& c:controls)parameters.addParameter(new GeneratedParameter(c));return kResultOk;','for(unsigned i=0;i<controlCount;++i){parameters.addParameter(new GeneratedParameter(controls[i]));setParamNormalized(controls[i].id,initialTargets[i]);}return kResultOk;')
     c=c.replace('GeneratedKnobs<Control,controlCount,Delegate>','GeneratedKnobs<Control,capacity,Delegate>').replace('std::array<double,controlCount>','std::array<double,capacity>').replace('g<modules;++g','g<modules();++g')
+    # Catalog-only paint changes. The shared static editors and unknown
+    # generated identities retain their verified existing appearance.
+    c=replace(c,'const COLORREF green=RGB(141,255,68),muted=RGB(142,157,143),white=RGB(241,246,240);',
+        'const COLORREF green=forgeCatalogStyle==1?RGB(255,177,71):forgeCatalogStyle==2?RGB(255,105,98):forgeCatalogStyle==3?RGB(106,224,199):RGB(141,255,68),muted=RGB(142,157,143),white=RGB(241,246,240);')
+    c=replace(c,'labels_.draw(dc,L"SKELL FORGE",26,FW_BOLD,20,14,280,38,white,DT_LEFT);',
+        'labels_.draw(dc,forgeCatalogStyle==1?L"EMBER":forgeCatalogStyle==2?L"STRIKE":forgeCatalogStyle==3?L"GHOST":L"SKELL FORGE",26,FW_BOLD,20,14,280,38,white,DT_LEFT);')
+    c=replace(c,'labels_.draw(dc,L"GENERATED / DEV",12,FW_NORMAL,W-200,18,180,30,green,DT_RIGHT);',
+        'labels_.draw(dc,forgeCatalogStyle?L"SKELL FORGE / DEV":L"GENERATED / DEV",12,FW_NORMAL,W-200,18,180,30,green,DT_RIGHT);')
+    c=replace(c,'fill(dc,x,y,panelWidth,190,RGB(19,25,22));',
+        'fill(dc,x,y,panelWidth,190,forgeCatalogStyle==1?RGB(29,24,18):forgeCatalogStyle==2?RGB(29,21,21):forgeCatalogStyle==3?RGB(17,28,27):RGB(19,25,22));')
+    c=replace(c,'fill(dc,x,y,panelWidth,31,RGB(30,39,33));',
+        'fill(dc,x,y,panelWidth,31,forgeCatalogStyle==1?RGB(53,39,24):forgeCatalogStyle==2?RGB(50,30,30):forgeCatalogStyle==3?RGB(25,47,43):RGB(30,39,33));')
+    c=replace(c,'if(std::strcmp(p.unit,"ratio")==0)std::swprintf(value,64,L"%.0f%%",physical*100.);',
+        'if(std::strcmp(p.unit,"ratio")==0)std::swprintf(value,64,L"%.0f%%",physical*100.);\n        else if(std::strcmp(p.unit,"%")==0)std::swprintf(value,64,L"%.0f%%",physical);\n        else if(std::strcmp(p.unit,"x")==0)std::swprintf(value,64,L"%.2fx",physical);\n        else if(std::strcmp(p.unit,"ms")==0)std::swprintf(value,64,physical>=10.?L"%.0f ms":L"%.2f ms",physical);')
     (dest/'Controller.cpp').write_text(c,encoding='utf-8')
 if __name__=='__main__':emit(Path(sys.argv[1]),Path(sys.argv[2]))
