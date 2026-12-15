@@ -58,7 +58,12 @@ public:
         controller=provider_->getControllerPtr();
         audio=FUnknownPtr<IAudioProcessor>(component);
         require(component&&controller&&audio,"Missing processor/controller");
-        require(controller->getParameterCount()==static_cast<int32>(controlCount),"Generated parameter count");
+        const bool pro=std::getenv("FORGE_CATALOG_PRO")!=nullptr;
+        require(controller->getParameterCount()==static_cast<int32>(controlCount)+(pro?1:0),"Generated parameter count");
+        if(pro){
+            ParameterInfo m{};require(controller->getParameterInfo(static_cast<int32>(controlCount),m)==kResultOk,"Meter parameter");
+            require(m.id==0x7fff0061u&&(m.flags&ParameterInfo::kIsReadOnly)&&!(m.flags&ParameterInfo::kCanAutomate),"Meter read-only");
+        }
         for(int32 i=0;i<static_cast<int32>(controlCount);++i) {
             ParameterInfo p{};require(controller->getParameterInfo(i,p)==kResultOk,"Parameter info");
             require(p.id==controls[i].id && p.defaultNormalizedValue==controls[i].normalizedDefault &&
@@ -285,7 +290,8 @@ int main(int argc,char** argv){
                 catalogEvidence(plugin,defaults,evidence);
                 catalogPaced(argv[1],defaults,evidence);
             }
-            spacer_capture::captureScales(*plugin.controller,std::filesystem::path(argv[3])/"vocal",forge_layout::W,forge_layout::H);
+            if(std::getenv("FORGE_CATALOG_PRO"))catalogMeter(plugin,defaults);
+            spacer_capture::captureScales(*plugin.controller,std::filesystem::path(argv[3])/"vocal",forge_layout::W,std::getenv("FORGE_CATALOG_PRO")?470:forge_layout::H);
         }
         PluginContextFactory::instance().setPluginContext(nullptr);
         std::cout<<"PASS: "<<(std::getenv("FORGE_CATALOG_PHYSICAL")?96:48)<<" loaded vocal-suite cases, backend latency, automation, state and real captures\n";return EXIT_SUCCESS;

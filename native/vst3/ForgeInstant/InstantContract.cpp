@@ -96,6 +96,8 @@ bool load(){
         static constexpr unsigned char veilId[]={0xb6,0xc4,0xc8,0x8e,0xd1,0x33,0x47,0xf8,0x99,0x5b,0x27,0x09,0xc4,0x2e,0x55,0x04};
         static constexpr const char* grasp[]={"Threshold","Depth","Attack","Release"};
         static constexpr unsigned char graspId[]={0xd1,0xac,0x67,0xb4,0x8e,0x25,0x4e,0x96,0xa9,0xf2,0x79,0xf3,0x6d,0x6b,0x65,0x05};
+        static constexpr const char* pro[]={"Threshold","Ratio","Attack","Release"};
+        static constexpr unsigned char proId[]={0x2d,0x70,0xec,0x50,0x73,0xdf,0x49,0x4e,0xbc,0x82,0xa6,0x7c,0xab,0xf0,0x62,0x07};
         const char* const* names=labels;
         const wchar_t* title=L"SIGNAL PROGRAM";
         if(std::memcmp(blob.data()+16,emberId,16)==0){names=ember;title=L"EMBER SATURATION";forgeCatalogStyle=1;}
@@ -103,18 +105,20 @@ bool load(){
         else if(std::memcmp(blob.data()+16,ghostId,16)==0){names=ghost;title=L"GHOST SHORT ECHO";forgeCatalogStyle=3;}
         else if(std::memcmp(blob.data()+16,veilId,16)==0){names=veil;title=L"VEIL PARAMETRIC EQ";forgeCatalogStyle=4;}
         else if(std::memcmp(blob.data()+16,graspId,16)==0){names=grasp;title=L"GRASP COMPRESSION";forgeCatalogStyle=5;}
+        else if(std::memcmp(blob.data()+16,proId,16)==0){names=pro;title=L"STEREO SOFT KNEE";forgeCatalogStyle=6;}
         forgeModuleCount=1;forgeModules[0]={title,0,4};
         for(unsigned i=0;i<4;++i){
             const auto initial=dbl(blob.data()+112+8*i);
             // Display ranges only: normalized host state and DSP are unchanged.
             struct Display {const char* unit;double low,high;};
-            static constexpr Display ranges[6][4]={
+            static constexpr Display ranges[7][4]={
                 {{"ratio",0.,1.},{"ratio",0.,1.},{"ratio",0.,1.},{"ratio",0.,1.}},
                 {{"x",1.,5.},{"ms",.08,.88},{"%",0.,100.},{"x",.5,1.5}},
                 {{"%",-100.,100.},{"ms",1.,10.},{"ms",20.,200.},{"%",0.,100.}},
                 {{"ms",15.,200.},{"%",0.,100.},{"ms",.1,1.1},{"x",.5,1.5}},
                 {{"Hz",100.,8000.},{"x",.5,4.},{"dB",-12.,12.},{"%",0.,100.}},
-                {{"dB",-30.,-6.},{"%",0.,100.},{"ms",1.,30.},{"ms",30.,300.}}
+                {{"dB",-30.,-6.},{"%",0.,100.},{"ms",1.,30.},{"ms",30.,300.}},
+                {{"dB",-30.,-6.},{"x",1.,8.},{"ms",1.,30.},{"ms",30.,300.}}
             };
             const auto& v=ranges[forgeCatalogStyle][i];
             controls[i]={le(blob.data()+96+4*i),names[i],names[i],v.unit,v.low,v.high,
@@ -151,6 +155,10 @@ bool load(){
     forgeName+=forgeUnified?" Unified DEV":signal?" Signal DEV":" Instant DEV";
     forge_layout::W=30+(forge_layout::panelWidthAt(0)+10)*forge_layout::columns();
     forge_layout::H=320+200*static_cast<int>((forgeModuleCount+forge_layout::columns()-1)/forge_layout::columns()-1);
+    if(forgeCatalogStyle==6){
+        for(unsigned i=0;i<controlCount;++i)if(controls[i].id==forgeMeterId)return false;
+        forge_layout::H=470;
+    }
     return true;
 }
 }
@@ -188,3 +196,12 @@ template<class T> int bridge(void* p,const T*const* in,T*const* out,std::size_t 
 }
 extern "C" int forge_host_process32(void* p,const float*const* in,float*const* out,std::size_t n,const ForgeHybridEvent* e,unsigned k)noexcept{return bridge(p,in,out,n,e,k);}
 extern "C" int forge_host_process64(void* p,const double*const* in,double*const* out,std::size_t n,const ForgeHybridEvent* e,unsigned k)noexcept{return bridge(p,in,out,n,e,k);}
+
+// Serialized audio-owner query; VST3 host routes output parameters to the
+// corresponding controller. Never share processor state via a DLL global.
+double forge_meter_value(void* p)noexcept{
+    if(forgeCatalogStyle!=6||!p||!signal)return 0.;
+    double gr=0.;
+    if(!forge_signal_capsule_read_state(p,0,1,&gr)||!std::isfinite(gr))return 0.;
+    return std::clamp(-20.*std::log10(std::max(1e-12,1.-gr))/30.,0.,1.);
+}

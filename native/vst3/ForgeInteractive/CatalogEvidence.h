@@ -224,3 +224,34 @@ static void catalogPaced(const char* binary,const Codec::Values& defaults,const 
     }
     require(bool(report)&&bool(missed),"Write paced evidence");
 }
+
+
+// Host-routed read-only VST3 output parameter, not a shared global.
+// A second loaded instance processes silence; its meter must remain zero.
+static void catalogMeter(Instance& plugin,const Codec::Values& defaults){
+    constexpr int32 block=256;constexpr double rate=48000.;
+    constexpr ParamID id=0x7fff0061u;
+    plugin.preset(defaults);plugin.start(rate,block,kSample32);
+    std::array<float,block> l{},r{},a{},b{};
+    l.fill(.7f);r.fill(.07f);
+    float* ip[]{l.data(),r.data()};float* op[]{a.data(),b.data()};
+    AudioBusBuffers ib{},ob{};ib.numChannels=ob.numChannels=2;ib.channelBuffers32=ip;ob.channelBuffers32=op;
+    ProcessData data{};data.processMode=kOffline;data.symbolicSampleSize=kSample32;data.numSamples=block;
+    data.numInputs=data.numOutputs=1;data.inputs=&ib;data.outputs=&ob;
+    ParameterChanges output(1);data.outputParameterChanges=&output;
+    double last=0.;
+    for(int pass=0;pass<80;++pass){
+        output.clearQueue();
+        require(plugin.audio->process(data)==kResultOk,"Meter processing");
+        require(output.getParameterCount()==1,"Missing meter queue");
+        auto* q=output.getParameterData(0);require(q&&q->getParameterId()==id&&q->getPointCount()==1,"Meter queue contract");
+        int32 at=0;ParamValue v=0;require(q->getPoint(0,at,v)==kResultOk&&at==block-1,"Meter position");
+        const auto expected=std::clamp(-20.*std::log10(double(a.back())/l.back())/30.,0.,1.);
+        require(std::abs(v-expected)<2e-6&&std::abs(a.back()/l.back()-b.back()/r.back())<2e-6,"Meter matches actual linked gain");
+        require(plugin.controller->setParamNormalized(id,v)==kResultOk,"Host meter delivery");
+        last=v;
+    }
+    require(last>.1&&std::abs(plugin.controller->getParamNormalized(id)-last)<1e-9,"Controller meter state");
+    plugin.stop();plugin.state();
+    std::cout<<"PASS actual VST3 gain reduction output and controller delivery "<<30.*last<<" dB\n";
+}

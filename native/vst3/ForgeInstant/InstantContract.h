@@ -17,6 +17,8 @@ extern ForgeModule forgeModules[6];
 extern unsigned forgeModuleCount;
 extern bool forgeUnified;
 extern unsigned forgeCatalogStyle;
+inline constexpr std::uint32_t forgeMeterId=0x7fff0061u;
+double forge_meter_value(void*) noexcept;
 extern std::array<unsigned char,32> forgeFingerprint;
 extern Steinberg::FUID forgeProcessor,forgeController;
 extern std::string forgeName;

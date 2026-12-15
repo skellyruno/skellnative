@@ -31,7 +31,7 @@ def inspect_bmp(path,accent):
     offset=struct.unpack_from('<I',b,10)[0]
     width,height=struct.unpack_from('<ii',b,18)
     bits=struct.unpack_from('<H',b,28)[0]
-    if width!=420 or abs(height)!=320 or bits not in (24,32):
+    if width!=420 or abs(height) not in (320,470) or bits not in (24,32):
         raise ValueError(f'Unexpected editor capture {width}x{height} {bits}')
     stride=((width*bits+31)//32)*4;size=bits//8
     matches=0;legacy=0
@@ -60,7 +60,7 @@ def main(src,dest,key):
         raise ValueError('Incomplete timing evidence')
     for name in ('stress.csv','deadline-exceedances.csv'):
         (dest/name).write_bytes((src/name).read_bytes())
-    accents={'ember':(255,177,71),'strike':(255,105,98),'ghost':(106,224,199),'veil':(173,157,255),'grasp':(101,183,255)}
+    accents={'ember':(255,177,71),'strike':(255,105,98),'ghost':(106,224,199),'veil':(173,157,255),'grasp':(101,183,255),'grasp_pro':(113,214,255)}
     count=inspect_bmp(src.parent/'vocal-100percent-0.bmp',accents[key])
     paced=list(csv.DictReader((src/'paced.csv').open()))
     late=list(csv.DictReader((src/'paced-exceedances.csv').open()))
