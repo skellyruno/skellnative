@@ -154,7 +154,8 @@ struct Trial {
                     if(i>=samples/2) gain=0.f;
                     if(i>=samples*3/4) gain=2.f;
                 }
-                if(std::abs(output32L[i]-input32L[i]*gain)>tolerance ||
+                if(!std::isfinite(output32L[i]) || !std::isfinite(output32R[i]) ||
+                   std::abs(output32L[i]-input32L[i]*gain)>tolerance ||
                    std::abs(output32R[i]-input32R[i]*gain)>tolerance)
                     return false;
             }
@@ -166,7 +167,8 @@ struct Trial {
                     if(i>=samples/2) gain=0.0;
                     if(i>=samples*3/4) gain=2.0;
                 }
-                if(std::abs(output64L[i]-input64L[i]*gain)>1e-10 ||
+                if(!std::isfinite(output64L[i]) || !std::isfinite(output64R[i]) ||
+                   std::abs(output64L[i]-input64L[i]*gain)>1e-10 ||
                    std::abs(output64R[i]-input64R[i]*gain)>1e-10)
                     return false;
             }
@@ -198,6 +200,8 @@ struct Trial {
 struct Measurement {
     bool ok=false;
     double medianNanosecondsPerCall=0.0;
+    double p99Nanoseconds=0.0, maxNanoseconds=0.0;
+    unsigned deadlineMisses=0;
 };
 Measurement measure(double rate,int32 frames,int32 format,bool automation,bool meter) {
     Processor processor(rate,frames,format);
@@ -223,14 +227,34 @@ Measurement measure(double rate,int32 frames,int32 format,bool automation,bool m
     }
     std::sort(elapsed.begin(),elapsed.end());
     const double result=elapsed[trials/2];
-    return {std::isfinite(result) && result>0.0,result};
+    // Separate timing pass measures individual calls; the original batch
+    // median remains unchanged. Include every wall-clock miss, even if
+    // caused by scheduling. This is not a real hardware callback test.
+    constexpr std::size_t observations=2048;
+    std::array<double,observations> calls{};
+    const double budget=1e9*double(frames)/rate;
+    unsigned misses=0;
+    for(auto& ns:calls) {
+        const auto start=Clock::now();
+        const auto status=processor.audio->process(trial.data);
+        const auto end=Clock::now();
+        if(status!=kResultOk) return {};
+        ns=std::chrono::duration<double,std::nano>(end-start).count();
+        if(!std::isfinite(ns) || ns<0.0) return {};
+        if(ns>budget) ++misses;
+    }
+    if(!trial.verify()) return {};
+    std::sort(calls.begin(),calls.end());
+    constexpr std::size_t p99Index=(99*observations+99)/100-1;
+    return {std::isfinite(result) && result>0.0,result,
+            calls[p99Index],calls.back(),misses};
 }
 } // namespace
 
 int main() {
     std::puts("SkellNative in-process IAudioProcessor host-adapter v0.4");
     std::puts("Real GainProcessor::process; not FL Studio/ASIO, not a DLL-load benchmark");
-    std::puts("rate_hz,block_frames,sample_bits,automation_points,output_meter,ns_per_process_call");
+    std::puts("rate_hz,block_frames,sample_bits,automation_points,output_meter,ns_per_process_call,p99_call_ns,max_call_ns,deadline_misses_2048");
     for(double rate:rates) {
         for(int32 frames:frameCounts) {
             for(int format:{kSample32,kSample64}) {
@@ -244,10 +268,11 @@ int main() {
                                 rate,frames,format,int(automation),int(meter));
                             return 1;
                         }
-                        std::printf("%.0f,%d,%d,%d,%d,%.3f\n",
+                        std::printf("%.0f,%d,%d,%d,%d,%.3f,%.3f,%.3f,%u\n",
                             rate,frames,format==kSample32?32:64,
                             automation?4:0,meter?1:0,
-                            measurement.medianNanosecondsPerCall);
+                            measurement.medianNanosecondsPerCall,
+                            measurement.p99Nanoseconds,measurement.maxNanoseconds,measurement.deadlineMisses);
                     }
                 }
             }

@@ -1,0 +1,15 @@
+skell-legacy-controls 1
+# Original native Spacer DEV parameter contract, including reserved host bypass.
+parameter amount 733630552 "Amount" "%" 0 100 0.1 50 0 linear 0 automate
+parameter smooth 1248949678 "Smooth" "%" 0 100 0.1 30 0 linear 0 automate
+parameter link 3321850 "Stereo Link" "%" 0 100 0.1 0 0 linear 0 automate
+parameter attack 740224584 "Attack" "ms" 1 200 0.1 10 20 skewed 0 automate
+parameter release 1090594823 "Release" "ms" 10 1000 1 150 150 skewed 0 automate
+parameter lowcut 1050619502 "Low Cut" "Hz" 20 20000 0 20 0 frequency 0 automate
+parameter highcut 915482976 "High Cut" "Hz" 20 20000 0 20000 0 frequency 0 automate
+parameter freeze 881080983 "Freeze" "" 0 1 1 0 0 toggle 1 automate
+parameter power 106858757 "Power" "" 0 1 1 1 0 toggle 1 automate
+parameter pan 110749 "Pan" "%" -100 100 0.1 0 0 linear 0 automate
+parameter ms 3494 "Mid/Side" "" 0 1 1 0 0 toggle 1 automate
+parameter liveMode 1417480367 "Live Tracking" "" 0 1 1 1 0 toggle 1 automate
+parameter byps 1652125811 "Bypass" "" 0 1 1 0 0 toggle 1 bypass

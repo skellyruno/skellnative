@@ -207,7 +207,7 @@ public:
     }
 
 private:
-    float normalized_ = 0.5f;  // Unity gain is the neutral state.
+    float normalized_ = kDefaultGain;  // Unity gain is the neutral state.
     skellnative::Gain kernel_;
 };
 

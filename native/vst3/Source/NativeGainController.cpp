@@ -21,11 +21,12 @@ public:
     tresult PLUGIN_API initialize(FUnknown* context) override {
         const auto result = EditController::initialize(context);
         if (result != kResultOk) return result;
-        parameters.addParameter(STR16("Gain"), nullptr, 0, 0.5,
+        parameters.addParameter(controls[control_gain_linear].title, nullptr, 0, kDefaultGain,
                                 ParameterInfo::kCanAutomate, kGainParam);
         // Output level is an indicator only. Host automation & saved gain
         // remain bound to kGainParam=1000 and the existing state format.
-        parameters.addParameter(STR16("Output Peak"), nullptr, 0, 0.0,
+        parameters.addParameter(controls[control_output_peak].title, nullptr, 0,
+                                controls[control_output_peak].initial,
                                 ParameterInfo::kIsReadOnly, kOutputPeakParam);
         return kResultOk;
     }
@@ -55,7 +56,7 @@ private:
         const double value = const_cast<GainController*>(this)
                                  ->getParamNormalized(kGainParam);
         return std::isfinite(value)
-            ? std::clamp(static_cast<float>(value),0.0f,1.0f) : 0.5f;
+            ? std::clamp(static_cast<float>(value),0.0f,1.0f) : kDefaultGain;
     }
     void beginGain() noexcept override {
         beginEdit(kGainParam);

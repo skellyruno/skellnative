@@ -1,0 +1,28 @@
+skelly rune 2
+
+skell function sn_advance with state as number, target as number, coef as number yields number
+    skell return state + coef * (target - state)
+skell end
+
+skell function sn_pole with target as number, state as number, coef as number yields number
+    skell return target + coef * (state - target)
+skell end
+
+skell function sn_biquad_out with b0 as number, x as number, state as number yields number
+    skell return b0 * x + state
+skell end
+
+skell function sn_biquad_s1 with b1 as number, x as number, a1 as number, y as number, state2 as number yields number
+    skell return b1 * x - a1 * y + state2
+skell end
+
+skell function sn_biquad_s2 with b2 as number, x as number, a2 as number, y as number yields number
+    skell return b2 * x - a2 * y
+skell end
+
+reveal sn_advance
+reveal sn_pole
+reveal sn_biquad_out
+reveal sn_biquad_s1
+reveal sn_biquad_s2
+awaken

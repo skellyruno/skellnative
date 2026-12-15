@@ -1,0 +1,23 @@
+skelly talk 1 native
+# DEV host IDs derived from JUCE string IDs; no production identity or state claim.
+choose key as "Key" wake "C" seal 106079 options "C" "C#" "D" "D#" "E" "F" "F#" "G" "G#" "A" "A#" "B"
+choose scale as "Scale" wake "Chromatic" seal 109250890 options "Chromatic" "Major" "Minor" "Major Pentatonic" "Minor Pentatonic" "Custom"
+switch n0 as "Note C" wake on seal 3458
+switch n1 as "Note C#" wake on seal 3459
+switch n2 as "Note D" wake on seal 3460
+switch n3 as "Note D#" wake on seal 3461
+switch n4 as "Note E" wake on seal 3462
+switch n5 as "Note F" wake on seal 3463
+switch n6 as "Note F#" wake on seal 3464
+switch n7 as "Note G" wake on seal 3465
+switch n8 as "Note G#" wake on seal 3466
+switch n9 as "Note A" wake on seal 3467
+switch n10 as "Note A#" wake on seal 107277
+switch n11 as "Note B" wake on seal 107278
+dial ref as "Reference A4" from 400 to 480 wake 440 seal 112787 unit "Hz" snap 0.1
+dial retune as "Retune Speed" from 0 to 500 wake 25 seal 1213086891 unit "ms" snap 0.1 bend 0.4
+dial amount as "Amount" from 0 to 100 wake 100 seal 733630552 unit "%" snap 0.1
+dial humanize as "Humanize" from 0 to 60 wake 0 seal 540937479 unit "cents" snap 0.1
+dial minhz as "Lowest Pitch" from 40 to 400 wake 80 seal 103900900 unit "Hz" snap 1 bend 0.5
+choose latency as "Latency" wake "2.5 ms (Low)" seal 2100907262 options "0 ms (Zero - hard tune)" "1 ms (Ultra)" "2.5 ms (Low)" "5 ms (Bass / Baritone)" "10 ms (Stable)"
+choose mode as "Algorithm" wake "Classic" seal 3357091 options "Classic" "Crystal"

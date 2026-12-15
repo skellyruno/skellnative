@@ -1,0 +1,13 @@
+skelly rune 2
+
+skell recipe gain with sample as number, linear as number yields number
+    skell return sample * linear
+skell end
+
+skell recipe blend with dry as number, wet as number, mix as number yields number
+    skell return when mix <= 0 then dry otherwise when mix >= 1 then wet otherwise dry + mix * (wet - dry)
+skell end
+
+reveal gain
+reveal blend
+awaken

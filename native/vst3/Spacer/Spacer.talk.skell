@@ -1,0 +1,14 @@
+skelly talk 1 legacy
+dial amount as "Amount" from 0 to 100 wake 50 seal 733630552 unit "%" snap 0.1
+dial smooth as "Smooth" from 0 to 100 wake 30 seal 1248949678 unit "%" snap 0.1
+dial link as "Stereo Link" from 0 to 100 wake 0 seal 3321850 unit "%" snap 0.1
+dial attack as "Attack" from 1 to 200 wake 10 seal 740224584 unit "ms" snap 0.1 center 20
+dial release as "Release" from 10 to 1000 wake 150 seal 1090594823 unit "ms" snap 1 center 150
+sweep lowcut as "Low Cut" from 20 to 20000 wake 20 seal 1050619502 unit "Hz"
+sweep highcut as "High Cut" from 20 to 20000 wake 20000 seal 915482976 unit "Hz"
+switch freeze as "Freeze" wake off seal 881080983
+switch power as "Power" wake on seal 106858757
+dial pan as "Pan" from -100 to 100 wake 0 seal 110749 unit "%" snap 0.1
+switch ms as "Mid/Side" wake off seal 3494
+switch liveMode as "Live Tracking" wake on seal 1417480367
+switch byps as "Bypass" wake off seal 1652125811 host bypass

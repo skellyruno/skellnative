@@ -1,0 +1,4 @@
+skell-native 2
+# Host Gain is normalized 0..1; existing DSP multiplies by 2 for unity at 0.5.
+parameter gain_linear 1000 "Gain" 0 1 0.5 1 0 "" automate
+parameter output_peak 1001 "Output Peak" 0 1 0 1 0 "" readonly

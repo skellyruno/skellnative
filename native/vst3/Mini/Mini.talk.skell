@@ -1,0 +1,6 @@
+skelly talk 1 native
+dial speed as "Retune Speed (ms)" from 0 to 200 wake 25 seal 2100 bend 0.4
+dial amount as "Correction Amount (%)" from 0 to 100 wake 100 seal 2101
+dial mix as "Wet Mix (%)" from 0 to 100 wake 100 seal 2102
+dial a4 as "A4 Reference (Hz)" from 400 to 480 wake 440 seal 2103
+switch bypass as "Bypass" wake off seal 2104 host bypass

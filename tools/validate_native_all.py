@@ -14,11 +14,11 @@ from tools.normalize_moduleinfo import validate_manifest, PRODUCT_CLASSES
 PILOTS = ("SkellNativeGain", "Skell Mini Native DEV", "Skell Spacer Native DEV")
 
 
-def verify(directory: Path) -> None:
+def verify(directory: Path, products=PILOTS) -> None:
     root = directory.resolve(strict=True)
     if not root.is_dir():
         raise VerificationError("VST3 build output must be a directory")
-    for product in PILOTS:
+    for product in products:
         bundle = root / (product + ".vst3")
         if bundle.is_symlink() or not bundle.is_dir():
             raise VerificationError(f"Expected native bundle: {bundle}")
@@ -36,8 +36,9 @@ def verify(directory: Path) -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("build", type=Path)
+    parser.add_argument("--without-mini",action="store_true")
     args = parser.parse_args()
     try:
-        verify(args.build)
+        verify(args.build,tuple(p for p in PILOTS if p!="Skell Mini Native DEV") if args.without_mini else PILOTS)
     except (OSError, ValueError, VerificationError) as error:
         parser.exit(1, f"FAIL: native VST3 bundle contract: {error}\n")

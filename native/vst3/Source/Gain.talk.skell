@@ -1,0 +1,3 @@
+skelly talk 1 native
+dial gain_linear as "Gain" from 0 to 1 wake 0.5 seal 1000
+meter output_peak as "Output Peak" from 0 to 1 wake 0 seal 1001

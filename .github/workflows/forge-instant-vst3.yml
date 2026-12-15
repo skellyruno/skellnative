@@ -1,0 +1,223 @@
+name: Forge Instant compiler-free VST3 and Studio setup
+on:
+  pull_request:
+    paths:
+      - 'native/vst3/ForgeInstant/**'
+      - 'tools/derive_instant_adapter.py'
+      - 'tools/export_instant_bundle.py'
+      - 'tools/package_instant_kit.py'
+      - 'tools/generate_signal_reference.py'
+      - '.github/workflows/forge-instant-vst3.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: forge-instant-${{ github.event_name == 'pull_request' && format('pr-{0}',github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  instant:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Resolve verified existing public cache
+        id: pins
+        shell: pwsh
+        run: |
+          $key = python -m tools.prepare_public_vst3 --cache-key
+          if ($LASTEXITCODE -or $key -notmatch '^[0-9a-f]{64}$') { throw "Invalid pins" }
+          "key=$key" >> $env:GITHUB_OUTPUT
+      - uses: actions/cache@v4
+        with:
+          path: .skell-build-deps
+          key: native-vst3-public-source-v2-${{ runner.os }}-${{ steps.pins.outputs.key }}
+      - name: Verify cached SDK and public sources
+        run: python -m tools.prepare_public_vst3 .skell-build-deps
+      - uses: actions/checkout@v5
+        with:
+          repository: skellyruno/skellforge
+          ref: 1801dda8e3d805b716e6ef208665d07f7731e975
+          path: references/forge
+          persist-credentials: false
+      - name: Generate independent original reference fixtures
+        shell: pwsh
+        run: |
+          python tools/generate_forge_generic.py --source references/forge --prompt "Build a plugin with EQ (gain 4 dB), compressor and saturation" --product ebc085bf-15a2-4a42-b22b-f56d59be9398 --dest ref-a
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python tools/generate_forge_generic.py --source references/forge --prompt "Build a plugin: saturation (drive 2x); EQ; EQ (gain -4 dB)" --product 5bfbf199-4ee3-48cc-abdd-b028cc8aa9e4 --dest ref-b
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $env:PYTHONPATH="$PWD/references/forge"
+          python -c "from pathlib import Path; from skellforge.studio_workbench import Session; from skellforge.studio_instant_vst3 import graph_contract; Path('instant-a.skellgraph').write_bytes(graph_contract(Session('Build a plugin with EQ (gain 4 dB), compressor and saturation','ebc085bf-15a2-4a42-b22b-f56d59be9398'))[2]); Path('instant-b.skellgraph').write_bytes(graph_contract(Session('Build a plugin: saturation (drive 2x); EQ; EQ (gain -4 dB)','5bfbf199-4ee3-48cc-abdd-b028cc8aa9e4'))[2])"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Compile the adapter once and first independent reference
+        shell: pwsh
+        run: |
+          cmake -S native/vst3/ForgeGenerated -B instant-build -A x64 "-DSKELLNATIVE_STEINBERG_SDK=$PWD/.skell-build-deps/sdk" "-DSKELLFORGE_INSTANT_SOURCE=$PWD/references/forge" "-DSKELLFORGE_GENERATED_DIR=$PWD/ref-a" "-DFETCHCONTENT_FULLY_DISCONNECTED=ON"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build instant-build --target SkellForgeInstantAdapter SkellForgeGeneratedBinaryTests --config Release --parallel 4
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Export and validate two plugins using unchanged native bytes
+        shell: pwsh
+        run: |
+          $dll = Get-ChildItem instant-build/VST3/Release/SkellForgeInstantAdapter.vst3 -Recurse -File -Filter *.vst3 | Select-Object -First 1
+          $tool = Get-ChildItem instant-build -Recurse -File -Filter moduleinfotool.exe | Select-Object -First 1
+          $validator = Get-ChildItem instant-build -Recurse -File -Filter validator.exe | Select-Object -First 1
+          if (-not $dll -or -not $tool -or -not $validator) { throw "Missing qualification binaries" }
+          python tools/export_instant_bundle.py $dll.FullName instant-a.skellgraph instant-exports $tool.FullName $validator.FullName
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python tools/export_instant_bundle.py $dll.FullName instant-b.skellgraph instant-exports $tool.FullName $validator.FullName
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $test = Get-ChildItem instant-build -Recurse -File -Filter SkellForgeGeneratedBinaryTests.exe | Select-Object -First 1
+          $env:FORGE_EXPECTED_PLUGIN_NAME="Skell Forge EBC085BF15A2 Instant DEV"
+          & $test.FullName "$PWD/instant-exports/Skell Forge EBC085BF15A2 Instant DEV.vst3" "$PWD/ref-a/presets" "$PWD/instant-screenshots/a"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Compare second export against separately compiled DSP
+        shell: pwsh
+        run: |
+          cmake -S native/vst3/ForgeGenerated -B instant-build "-DSKELLFORGE_GENERATED_DIR=$PWD/ref-b"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build instant-build --target SkellForgeGeneratedBinaryTests --config Release --parallel 4
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $test = Get-ChildItem instant-build -Recurse -File -Filter SkellForgeGeneratedBinaryTests.exe | Select-Object -First 1
+          $env:FORGE_EXPECTED_PLUGIN_NAME="Skell Forge 5BFBF1994EE3 Instant DEV"
+          & $test.FullName "$PWD/instant-exports/Skell Forge 5BFBF1994EE3 Instant DEV.vst3" "$PWD/ref-b/presets" "$PWD/instant-screenshots/b"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Export original equation and compare against independent direct DSP
+        shell: pwsh
+        run: |
+          python tools/generate_signal_reference.py references/forge ref-signal instant-signal.skellgraph
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $dll = Get-ChildItem instant-build/VST3/Release/SkellForgeInstantAdapter.vst3 -Recurse -File -Filter *.vst3 | Select-Object -First 1
+          $tool = Get-ChildItem instant-build -Recurse -File -Filter moduleinfotool.exe | Select-Object -First 1
+          $validator = Get-ChildItem instant-build -Recurse -File -Filter validator.exe | Select-Object -First 1
+          python tools/export_instant_bundle.py $dll.FullName instant-signal.skellgraph instant-exports $tool.FullName $validator.FullName
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake -S native/vst3/ForgeGenerated -B instant-build "-DSKELLFORGE_GENERATED_DIR=$PWD/ref-signal"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build instant-build --target SkellForgeGeneratedBinaryTests --config Release --parallel 4
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $test = Get-ChildItem instant-build -Recurse -File -Filter SkellForgeGeneratedBinaryTests.exe | Select-Object -First 1
+          $env:FORGE_EXPECTED_PLUGIN_NAME="Skell Forge 9514EA3B4128 Signal DEV"
+          & $test.FullName "$PWD/instant-exports/Skell Forge 9514EA3B4128 Signal DEV.vst3" "$PWD/ref-signal/presets" "$PWD/instant-screenshots/signal"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Export original fractional delay and compare to direct DSP
+        shell: pwsh
+        run: |
+          python tools/generate_signal_reference.py references/forge ref-delay instant-delay.skellgraph --delay
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $dll = Get-ChildItem instant-build/VST3/Release/SkellForgeInstantAdapter.vst3 -Recurse -File -Filter *.vst3 | Select-Object -First 1
+          $tool = Get-ChildItem instant-build -Recurse -File -Filter moduleinfotool.exe | Select-Object -First 1
+          $validator = Get-ChildItem instant-build -Recurse -File -Filter validator.exe | Select-Object -First 1
+          python tools/export_instant_bundle.py $dll.FullName instant-delay.skellgraph instant-exports $tool.FullName $validator.FullName
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake -S native/vst3/ForgeGenerated -B instant-build "-DSKELLFORGE_GENERATED_DIR=$PWD/ref-delay"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build instant-build --target SkellForgeGeneratedBinaryTests --config Release --parallel 4
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $test = Get-ChildItem instant-build -Recurse -File -Filter SkellForgeGeneratedBinaryTests.exe | Select-Object -First 1
+          $env:FORGE_EXPECTED_PLUGIN_NAME="Skell Forge C483D54F6BC3 Signal DEV"
+          & $test.FullName "$PWD/instant-exports/Skell Forge C483D54F6BC3 Signal DEV.vst3" "$PWD/ref-delay/presets" "$PWD/instant-screenshots/delay"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Qualify cubic original signal VST3 against direct DSP
+        shell: pwsh
+        run: |
+          python tools/generate_signal_reference.py references/forge ref-cubic instant-cubic.skellgraph --cubic
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $dll = Get-ChildItem instant-build/VST3/Release/SkellForgeInstantAdapter.vst3 -Recurse -File -Filter *.vst3 | Select-Object -First 1
+          $tool = Get-ChildItem instant-build -Recurse -File -Filter moduleinfotool.exe | Select-Object -First 1
+          $validator = Get-ChildItem instant-build -Recurse -File -Filter validator.exe | Select-Object -First 1
+          python tools/export_instant_bundle.py $dll.FullName instant-cubic.skellgraph instant-exports $tool.FullName $validator.FullName
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake -S native/vst3/ForgeGenerated -B instant-build "-DSKELLFORGE_GENERATED_DIR=$PWD/ref-cubic"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build instant-build --target SkellForgeGeneratedBinaryTests --config Release --parallel 4
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $test = Get-ChildItem instant-build -Recurse -File -Filter SkellForgeGeneratedBinaryTests.exe | Select-Object -First 1
+          $env:FORGE_EXPECTED_PLUGIN_NAME="Skell Forge 31A830B778AD Signal DEV"
+          & $test.FullName "$PWD/instant-exports/Skell Forge 31A830B778AD Signal DEV.vst3" "$PWD/ref-cubic/presets" "$PWD/instant-screenshots/cubic"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Qualify spectral original signal VST3 against direct DSP
+        shell: pwsh
+        run: |
+          python tools/generate_signal_reference.py references/forge ref-spectral instant-spectral.skellgraph --spectral
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $dll = Get-ChildItem instant-build/VST3/Release/SkellForgeInstantAdapter.vst3 -Recurse -File -Filter *.vst3 | Select-Object -First 1
+          $tool = Get-ChildItem instant-build -Recurse -File -Filter moduleinfotool.exe | Select-Object -First 1
+          $validator = Get-ChildItem instant-build -Recurse -File -Filter validator.exe | Select-Object -First 1
+          python tools/export_instant_bundle.py $dll.FullName instant-spectral.skellgraph instant-exports $tool.FullName $validator.FullName
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake -S native/vst3/ForgeGenerated -B instant-build "-DSKELLFORGE_GENERATED_DIR=$PWD/ref-spectral"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build instant-build --target SkellForgeGeneratedBinaryTests --config Release --parallel 4
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $test = Get-ChildItem instant-build -Recurse -File -Filter SkellForgeGeneratedBinaryTests.exe | Select-Object -First 1
+          $env:FORGE_EXPECTED_PLUGIN_NAME="Skell Forge 63FE6CA7C980 Signal DEV"
+          & $test.FullName "$PWD/instant-exports/Skell Forge 63FE6CA7C980 Signal DEV.vst3" "$PWD/ref-spectral/presets" "$PWD/instant-screenshots/spectral"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Validate unified spectral and nonlinear VST3 product
+        shell: pwsh
+        run: |
+          $env:PYTHONPATH="$PWD/references/forge"
+          python -c "from pathlib import Path; from skellforge.factory_unified_product import Product; p=Product.from_description('spectral: reduce muddiness; signal: soft clip with drive 2','c198aa25-08cc-4ccc-b030-158d8b6e23a2'); Path('instant-unified.skellgraph').write_bytes(p.instant_pack())"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $dll = Get-ChildItem instant-build/VST3/Release/SkellForgeInstantAdapter.vst3 -Recurse -File -Filter *.vst3 | Select-Object -First 1
+          $tool = Get-ChildItem instant-build -Recurse -File -Filter moduleinfotool.exe | Select-Object -First 1
+          $validator = Get-ChildItem instant-build -Recurse -File -Filter validator.exe | Select-Object -First 1
+          python tools/export_instant_bundle.py $dll.FullName instant-unified.skellgraph instant-exports $tool.FullName $validator.FullName
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Qualify SKSIG005 Grasp Pro with independent loaded reference
+        shell: pwsh
+        run: |
+          $env:PYTHONPATH="$PWD/references/forge"
+          python -c "from pathlib import Path; from skellforge.factory_plugin_catalog import export; export('grasp_pro',Path('ref-grasp-pro'))"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $dll = Get-ChildItem instant-build/VST3/Release/SkellForgeInstantAdapter.vst3 -Recurse -File -Filter *.vst3 | Select-Object -First 1
+          $tool = Get-ChildItem instant-build -Recurse -File -Filter moduleinfotool.exe | Select-Object -First 1
+          $validator = Get-ChildItem instant-build -Recurse -File -Filter validator.exe | Select-Object -First 1
+          $product=Get-Content ref-grasp-pro/product.json -Raw | ConvertFrom-Json
+          python tools/export_instant_bundle.py $dll.FullName "$PWD/ref-grasp-pro/instant.skellgraph" instant-exports $tool.FullName $validator.FullName
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake -S native/vst3/ForgeGenerated -B instant-build "-DSKELLFORGE_GENERATED_DIR=$PWD/ref-grasp-pro/reference"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build instant-build --target SkellForgeGeneratedBinaryTests --config Release --parallel 4
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $test=Get-ChildItem instant-build -Recurse -File -Filter SkellForgeGeneratedBinaryTests.exe | Select-Object -First 1
+          $env:FORGE_EXPECTED_PLUGIN_NAME=$product.registered_name
+          $env:FORGE_CATALOG_PHYSICAL="1"
+          $env:FORGE_CATALOG_PRO="1"
+          & $test.FullName "$PWD/instant-exports/$($product.registered_name).vst3" "$PWD/ref-grasp-pro/reference/presets" "$PWD/instant-screenshots/grasp_pro"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Remove-Item Env:FORGE_CATALOG_PHYSICAL, Env:FORGE_CATALOG_PRO
+      - name: Bundle validated native kit into self-contained Studio setup
+        shell: pwsh
+        run: |
+          python tools/package_instant_kit.py instant-build .skell-build-deps/sdk instant-kit $env:GITHUB_SHA --signal-ir-max 5 --unified
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $kit=(Resolve-Path instant-kit).Path
+          Set-Location references/forge
+          python tools/package_studio_windows.py --out "dist/SkellForge Studio" --instant-kit $kit
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: SkellForge-Instant-Studio-Windows-x64-DEV
+          path: references/forge/dist/SkellForge-Studio-Windows-x64-DEV.zip
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: SkellForge-Instant-Exported-DEV
+          path: instant-exports/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: SkellForge-Instant-Real-Windows-UI
+          path: instant-screenshots/**/*.bmp
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: Instant-failed-metadata-diagnostic
+          path: instant-exports/**/moduleinfo.json
+          if-no-files-found: ignore

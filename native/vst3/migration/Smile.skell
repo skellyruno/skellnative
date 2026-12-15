@@ -1,0 +1,8 @@
+skell-native 2
+# Experimental declaration only. IDs derived from JUCE string hash, not yet binary-confirmed.
+# Do not ship or replace the existing Smile VST3. Choice labels and state migration remain outside v2.
+parameter intensity 499324979 "Intensity" 0 110 0 1 11000 "" automate
+parameter preset 1167385311 "Preset" 0 15 0 1 15 "" automate
+parameter mix 108124 "Mix" 0 1 1 1 1000 "" automate
+parameter sync 3545755 "Tempo Sync" 0 1 1 1 1 "" automate
+parameter corruption 1625742043 "Corruption" 0 1 0 1 1000 "" automate

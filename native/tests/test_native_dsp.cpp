@@ -94,7 +94,7 @@ static bool testSdkContract() {
     const ParameterChange event{"gain_db", 0.5f, 0};
     ProcessContext context{
         block(left.data(), right.data(), left.size()),
-        48000.0, 0, true, &event, 1
+        48000.0, 0, true, &event, 1, {} // no auxiliary input in this fixture
     };
     if (!context.valid()) return false;
     const ParameterChange invalidEvent{"gain_db", 2.0f, 0};

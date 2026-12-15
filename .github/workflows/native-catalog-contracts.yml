@@ -1,0 +1,70 @@
+name: Native catalog migration contracts
+on:
+  pull_request:
+    paths:
+      - "native/**"
+      - "tools/recover_*.py"
+      - ".github/workflows/native-catalog-contracts.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  portable:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - uses: actions/checkout@v5
+        with:
+          repository: skellyruno/skellLang
+          ref: 3172f7639cb75ca12dd4ace9ccdd347c62973b3e
+          path: references/lang
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: skellyruno/skell-snap
+          ref: 8a4876259ebf30dd100204be1cf9beae2c3b5f03
+          path: references/snap
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: skellyruno/EndlessSmileInspired-VST3
+          ref: aac30bb854c705dec8ef1d7adbc97fe868e760ff
+          path: references/smile
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: skellyruno/skellcore-vst-template
+          ref: a0a553f9c5f9591674e663229892117cd504ce89
+          path: references/core
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: skellyruno/skellLang
+          ref: c468c170e372c42679a5eb708e7c3b2f4f407b5d
+          path: references/rune
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: skellyruno/skell-spacer-vst
+          ref: 05373baa6fb87ed870cb572d1fff888b1747daf7
+          path: references/spacer
+          persist-credentials: false
+      - name: Build exact portable contracts and DSP pilot tests
+        shell: pwsh
+        run: |
+          cmake -S native -B build-catalog -DCMAKE_BUILD_TYPE=Release "-DSKELLNATIVE_CATALOG_LANG_SOURCE=$PWD/references/lang" "-DSKELLNATIVE_SNAP_SOURCE=$PWD/references/snap" "-DSKELLNATIVE_SMILE_SOURCE=$PWD/references/smile" "-DSKELLNATIVE_RELIC_CORE_SOURCE=$PWD/references/core" "-DSKELLNATIVE_RUNE_SOURCE=$PWD/references/rune" "-DSKELLNATIVE_PORT_SPACER_SOURCE=$PWD/references/spacer"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build build-catalog --config Release --parallel 2
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ctest --test-dir build-catalog -C Release --verbose --no-tests=error

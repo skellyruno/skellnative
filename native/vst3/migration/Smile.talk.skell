@@ -1,0 +1,6 @@
+skelly talk 1 native
+dial intensity as "Intensity" from 0 to 110 wake 0 seal 499324979 steps 11000
+choose preset as "Preset" wake "Fist in the Air" seal 1167385311 options "Fist in the Air" "Helium Jumping" "No Limit" "Face Melting Joy" "Smack You in the Face" "Broken Teeth" "Dada Dynamite" "Midnight Howl" "Banshee Scream" "Ghost Whisper" "Rattling Bones" "Crypt Drone" "Wailing Wraith" "Zombie Groan" "Coffin Creak" "Haunted Bells"
+dial mix as "Mix" from 0 to 1 wake 1 seal 108124 steps 1000
+switch sync as "Tempo Sync" wake on seal 3545755
+dial corruption as "Corruption" from 0 to 1 wake 0 seal 1625742043 steps 1000
