@@ -369,3 +369,5 @@ include("${CMAKE_CURRENT_LIST_DIR}/ForgeInteractive/Hybrid.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/ForgeInteractive/Live.cmake")
 
 include("${CMAKE_CURRENT_LIST_DIR}/ForgeInteractive/Generic.cmake")
+
+include("${CMAKE_CURRENT_LIST_DIR}/ForgeInstant/Instant.cmake")
