@@ -174,8 +174,7 @@ static void verifyEditor(Instance& plugin,const Codec::Values& defaults){
     require(plugin.controller->setComponentHandler(host.get())==kResultOk,"Host handler");
     const bool custom=std::getenv("FORGE_CUSTOM_LAYOUT")!=nullptr;
     const int expectedWidth=custom?760:forge_layout::W;
-    const int expectedHeight=custom?440:std::getenv("FORGE_CATALOG_PRO")?470:forge_layout::H;
-    if(custom)require(controlCount==8,"Custom fixture control count");
+    const int expectedHeight=custom?std::max(440,120+160*static_cast<int>((controlCount+3)/4)):std::getenv("FORGE_CATALOG_PRO")?470:forge_layout::H;
     auto view=owned(plugin.controller->createView(ViewType::kEditor));
     require(bool(view),"Create vocal editor");
     ViewRect nativeSize{};require(view->getSize(&nativeSize)==kResultOk&&
@@ -185,7 +184,7 @@ static void verifyEditor(Instance& plugin,const Codec::Values& defaults){
     ViewRect size(0,0,expectedWidth,expectedHeight);require(view->onSize(&size)==kResultOk,"Resize vocal editor");
     spacer_capture::pump(30);auto child=GetWindow(surface.window,GW_CHILD);require(child!=nullptr,"Actual HWND");
     for(unsigned i=0;i<controlCount;++i){
-        const int slot=7-static_cast<int>(i);
+        const int slot=static_cast<int>(controlCount)-1-static_cast<int>(i);
         const int x=custom?104+176*(slot%4):forge_layout::center(i);
         const int y=custom?128+160*(slot/4):173+forge_layout::rowY(i);
         const int delta=defaults[i]>.8?28:-28;const auto before=host->begins;
@@ -322,7 +321,7 @@ int main(int argc,char** argv){
             }
             if(std::getenv("FORGE_CATALOG_PRO"))catalogMeter(argv[1],plugin,defaults);
             const bool custom=std::getenv("FORGE_CUSTOM_LAYOUT")!=nullptr;
-            spacer_capture::captureScales(*plugin.controller,std::filesystem::path(argv[3])/"vocal",custom?760:forge_layout::W,custom?440:std::getenv("FORGE_CATALOG_PRO")?470:forge_layout::H);
+            spacer_capture::captureScales(*plugin.controller,std::filesystem::path(argv[3])/"vocal",custom?760:forge_layout::W,custom?std::max(440,120+160*static_cast<int>((controlCount+3)/4)):std::getenv("FORGE_CATALOG_PRO")?470:forge_layout::H);
         }
         PluginContextFactory::instance().setPluginContext(nullptr);
         std::cout<<"PASS: "<<(std::getenv("FORGE_CATALOG_PHYSICAL")?96:48)<<" loaded vocal-suite cases, backend latency, automation, state and real captures\n";return EXIT_SUCCESS;

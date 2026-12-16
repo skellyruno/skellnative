@@ -63,7 +63,7 @@ jobs:
         run: |
           cmake -S native/vst3/ForgeGenerated -B instant-build -A x64 "-DSKELLNATIVE_STEINBERG_SDK=$PWD/.skell-build-deps/sdk" "-DSKELLFORGE_INSTANT_SOURCE=$PWD/references/forge" "-DSKELLFORGE_GENERATED_DIR=$PWD/ref-a" "-DFETCHCONTENT_FULLY_DISCONNECTED=ON"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          cmake --build instant-build --target SkellForgeInstantAdapter SkellForgeGeneratedBinaryTests --config Release --parallel 4
+          cmake --build instant-build --target SkellForgeInstantAdapter SkellForgeGeneratedBinaryTests SkellForgeLayoutParityTests --config Release --parallel 4
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Export and validate two plugins using unchanged native bytes
         shell: pwsh
@@ -215,6 +215,35 @@ jobs:
           $validator = Get-ChildItem instant-build -Recurse -File -Filter validator.exe | Select-Object -First 1
           python tools/export_instant_bundle.py $dll.FullName instant-unified.skellgraph instant-exports $tool.FullName $validator.FullName
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Qualify signal and unified custom layout isolation
+        shell: pwsh
+        run: |
+          $parity = Get-ChildItem instant-build -Recurse -File -Filter SkellForgeLayoutParityTests.exe | Select-Object -First 1
+          $validator = Get-ChildItem instant-build -Recurse -File -Filter validator.exe | Select-Object -First 1
+          if (-not $parity -or -not $validator) { throw "Missing layout parity host" }
+          New-Item -ItemType Directory -Path instant-layout-extra | Out-Null
+          foreach ($name in @("Skell Forge 63FE6CA7C980 Signal DEV","Skell Forge C198AA2508CC Unified DEV")) {
+            $original = "$PWD/instant-exports/$name.vst3"
+            $bundle = "$PWD/instant-layout-extra/$name.vst3"
+            Copy-Item -LiteralPath $original -Destination $bundle -Recurse
+            python tools/qualify_visual_layout.py "$bundle/Contents/Resources/instant.skellgraph" "$bundle/Contents/Resources/visual.skellui"
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            & $validator.FullName $bundle
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            & $parity.FullName $original $bundle "$PWD/instant-screenshots/extra/$name"
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+          # Reuse the separately compiled spectral reference for independent
+          # mathematical parity and original parameter/state checks.
+          $test = Get-ChildItem instant-build -Recurse -File -Filter SkellForgeGeneratedBinaryTests.exe | Select-Object -First 1
+          $env:FORGE_EXPECTED_PLUGIN_NAME="Skell Forge 63FE6CA7C980 Signal DEV"
+          $env:FORGE_CUSTOM_LAYOUT="1"
+          try {
+            & $test.FullName "$PWD/instant-layout-extra/Skell Forge 63FE6CA7C980 Signal DEV.vst3" "$PWD/ref-spectral/presets" "$PWD/instant-screenshots/custom-spectral"
+            if ($LASTEXITCODE) { throw "Independent custom spectral reference failed" }
+          } finally {
+            Remove-Item Env:FORGE_CUSTOM_LAYOUT
+          }
       - name: Qualify SKSIG005 Grasp Pro with independent loaded reference
         shell: pwsh
         run: |
