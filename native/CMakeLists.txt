@@ -20,6 +20,17 @@ if(SKELLNATIVE_BUILD_TESTS)
   endif()
   add_test(NAME SkellNativeDspTests COMMAND SkellNativeDspTests)
 
+  # Custom editor resource qualification is independent of the DSP and SDK.
+  add_executable(SkellNativeVisualLayoutTests tests/visual_layout_contract_tests.cpp)
+  target_include_directories(SkellNativeVisualLayoutTests PRIVATE vst3/ForgeInstant)
+  target_compile_features(SkellNativeVisualLayoutTests PRIVATE cxx_std_17)
+  if(MSVC)
+    target_compile_options(SkellNativeVisualLayoutTests PRIVATE /W4 /WX)
+  else()
+    target_compile_options(SkellNativeVisualLayoutTests PRIVATE -Wall -Wextra -Wpedantic -Werror)
+  endif()
+  add_test(NAME SkellNativeVisualLayoutTests COMMAND SkellNativeVisualLayoutTests)
+
   # Compile the same numerical tests with SIMD explicitly disabled.
   # This guards the scalar fallback for ARM/older x86 and provides a
   # compile-time reference to the portable finite-sanitization semantics.
