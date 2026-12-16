@@ -329,12 +329,25 @@ jobs:
           ref: 398c3ae07bddc53b091d9bd592e21c3ab843f6e3
           path: references/forge-hybrid
           persist-credentials: false
+      - name: Require authorized private SkellCore access
+        shell: bash
+        env:
+          SKELLCORE_READ_TOKEN: ${{ secrets.SKELLCORE_READ_TOKEN }}
+        run: |
+          if [ -z "$SKELLCORE_READ_TOKEN" ]; then
+            echo "::error::SkellCore access blocked. Configure read-only SKELLCORE_READ_TOKEN for the pinned private dependency in trusted repository jobs."
+            exit 1
+          fi
       - uses: actions/checkout@v5
         with:
           repository: skellyruno/skellcore-vst-template
           ref: 6d3fd06b82225ab8f831510b7e46e7349526bcc6
           path: references/forge-core
+          token: ${{ secrets.SKELLCORE_READ_TOKEN }}
           persist-credentials: false
+      - name: Verify exact private dependency revision
+        shell: bash
+        run: test "$(git -C references/forge-core rev-parse HEAD)" = "6d3fd06b82225ab8f831510b7e46e7349526bcc6"
       - uses: actions/checkout@v5
         with:
           repository: skellyruno/skell-flang-vst

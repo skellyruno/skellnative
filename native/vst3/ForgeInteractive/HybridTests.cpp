@@ -172,17 +172,21 @@ static void verifyState(Instance& plugin,const Codec::Values& expected){
 static void verifyEditor(Instance& plugin,const Codec::Values& defaults){
     plugin.preset(defaults);plugin.state();auto host=owned(new GestureHost);
     require(plugin.controller->setComponentHandler(host.get())==kResultOk,"Host handler");
-    const int expectedHeight=std::getenv("FORGE_CATALOG_PRO")?470:forge_layout::H;
+    const bool custom=std::getenv("FORGE_CUSTOM_LAYOUT")!=nullptr;
+    const int expectedWidth=custom?760:forge_layout::W;
+    const int expectedHeight=custom?std::max(440,120+160*static_cast<int>((controlCount+3)/4)):std::getenv("FORGE_CATALOG_PRO")?470:forge_layout::H;
     auto view=owned(plugin.controller->createView(ViewType::kEditor));
     require(bool(view),"Create vocal editor");
     ViewRect nativeSize{};require(view->getSize(&nativeSize)==kResultOk&&
-        nativeSize.getWidth()==forge_layout::W&&nativeSize.getHeight()==expectedHeight,"Actual editor logical geometry");
-    spacer_capture::Surface surface(forge_layout::W,expectedHeight);
+        nativeSize.getWidth()==expectedWidth&&nativeSize.getHeight()==expectedHeight,"Actual editor logical geometry");
+    spacer_capture::Surface surface(expectedWidth,expectedHeight);
     require(view->attached(surface.window,kPlatformTypeHWND)==kResultOk,"Attach vocal editor");
-    ViewRect size(0,0,forge_layout::W,expectedHeight);require(view->onSize(&size)==kResultOk,"Resize vocal editor");
+    ViewRect size(0,0,expectedWidth,expectedHeight);require(view->onSize(&size)==kResultOk,"Resize vocal editor");
     spacer_capture::pump(30);auto child=GetWindow(surface.window,GW_CHILD);require(child!=nullptr,"Actual HWND");
     for(unsigned i=0;i<controlCount;++i){
-        const int x=forge_layout::center(i),y=173+forge_layout::rowY(i);
+        const int slot=static_cast<int>(controlCount)-1-static_cast<int>(i);
+        const int x=custom?104+176*(slot%4):forge_layout::center(i);
+        const int y=custom?128+160*(slot/4):173+forge_layout::rowY(i);
         const int delta=defaults[i]>.8?28:-28;const auto before=host->begins;
         SendMessageW(child,WM_LBUTTONDOWN,MK_LBUTTON,MAKELPARAM(x,y));
         SendMessageW(child,WM_MOUSEMOVE,MK_LBUTTON,MAKELPARAM(x,y+delta));
@@ -192,6 +196,17 @@ static void verifyEditor(Instance& plugin,const Codec::Values& defaults){
         require(view->onWheel(-1.f)==kResultOk&&host->begins==before+2&&host->ends==host->begins,"Actual wheel");
         SendMessageW(child,WM_LBUTTONDBLCLK,MK_LBUTTON,MAKELPARAM(x,y));
         require(host->begins==before+3&&host->ends==host->begins&&host->lastValue==defaults[i],"Actual reset");
+    }
+    if(custom){
+        const auto before=host->begins;
+        SendMessageW(child,WM_LBUTTONDOWN,MK_LBUTTON,MAKELPARAM(50,20));
+        SendMessageW(child,WM_LBUTTONUP,0,MAKELPARAM(50,20));
+        require(host->begins==before,"Label must not begin a gesture");
+        SendMessageW(child,WM_KEYDOWN,VK_RIGHT,0);
+        require(view->onWheel(defaults[0]>.8?-1.f:1.f)==kResultOk&&host->lastId==controls[0].id&&
+            host->begins==before+1&&host->ends==host->begins,"Custom layout focus navigation");
+        plugin.preset(defaults);plugin.state();
+        std::cout<<"PASS: actual custom layout dimensions, reversed parameter positions, label and keyboard focus\n";
     }
     require(view->removed()==kResultOk&&GetWindow(surface.window,GW_CHILD)==nullptr,"Remove view");
     require(plugin.controller->setComponentHandler(nullptr)==kResultOk,"Clear handler");
@@ -268,6 +283,15 @@ int main(int argc,char** argv){
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         HostApplication context;PluginContextFactory::instance().setPluginContext(&context);
         {
+            if(std::getenv("FORGE_REJECT_LAYOUT")){
+                std::string error;
+                auto module=VST3::Hosting::Module::create(argv[1],error);
+                if(module)for(const auto& info:module->getFactory().classInfos())
+                    require(info.category()!=kVstAudioEffectClass,"Malformed layout registered an effect");
+                module.reset();
+                PluginContextFactory::instance().setPluginContext(nullptr);
+                std::cout<<"PASS: malformed layout refused effect registration\n";return EXIT_SUCCESS;
+            }
             Instance plugin(argv[1]);const std::filesystem::path presets(argv[2]);
             std::vector<std::string> names{"factory-default","dry-vocal","wide-vocal"};
             if(std::getenv("FORGE_CATALOG_PHYSICAL")){
@@ -296,7 +320,8 @@ int main(int argc,char** argv){
                 catalogPaced(argv[1],defaults,evidence);
             }
             if(std::getenv("FORGE_CATALOG_PRO"))catalogMeter(argv[1],plugin,defaults);
-            spacer_capture::captureScales(*plugin.controller,std::filesystem::path(argv[3])/"vocal",forge_layout::W,std::getenv("FORGE_CATALOG_PRO")?470:forge_layout::H);
+            const bool custom=std::getenv("FORGE_CUSTOM_LAYOUT")!=nullptr;
+            spacer_capture::captureScales(*plugin.controller,std::filesystem::path(argv[3])/"vocal",custom?760:forge_layout::W,custom?std::max(440,120+160*static_cast<int>((controlCount+3)/4)):std::getenv("FORGE_CATALOG_PRO")?470:forge_layout::H);
         }
         PluginContextFactory::instance().setPluginContext(nullptr);
         std::cout<<"PASS: "<<(std::getenv("FORGE_CATALOG_PHYSICAL")?96:48)<<" loaded vocal-suite cases, backend latency, automation, state and real captures\n";return EXIT_SUCCESS;

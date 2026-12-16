@@ -41,4 +41,15 @@ if(SKELLFORGE_INSTANT_SOURCE)
   target_compile_options(SkellForgeInstantAdapter PRIVATE /fp:strict)
   target_link_libraries(SkellForgeInstantAdapter PRIVATE sdk SkellNativeDSP SkellDrawControls user32 gdi32)
   add_dependencies(SkellForgeInstantAdapter validator moduleinfotool)
+  add_executable(SkellForgeAppearanceCodecTests "${CMAKE_CURRENT_LIST_DIR}/AppearanceCodecTests.cpp")
+  target_compile_features(SkellForgeAppearanceCodecTests PRIVATE cxx_std_17)
+  add_executable(SkellForgeLayoutParityTests "${CMAKE_CURRENT_LIST_DIR}/LayoutParityTests.cpp"
+    "${SDK_ROOT}/public.sdk/source/common/memorystream.cpp"
+    "${SDK_ROOT}/public.sdk/source/vst/hosting/module_win32.cpp"
+    "${SDK_ROOT}/public.sdk/source/vst/hosting/plugprovider.cpp"
+    "${SDK_ROOT}/public.sdk/source/vst/hosting/parameterchanges.cpp")
+  target_include_directories(SkellForgeLayoutParityTests PRIVATE "${CMAKE_CURRENT_LIST_DIR}/../ForgeInteractive")
+  target_compile_features(SkellForgeLayoutParityTests PRIVATE cxx_std_17)
+  target_compile_options(SkellForgeLayoutParityTests PRIVATE /fp:strict)
+  target_link_libraries(SkellForgeLayoutParityTests PRIVATE sdk_hosting user32 gdi32)
 endif()

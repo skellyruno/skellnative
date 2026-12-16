@@ -4,6 +4,10 @@ on:
     paths:
       - 'native/vst3/ForgeInstant/**'
       - 'tools/derive_instant_adapter.py'
+      - 'tools/derive_visual_editor.py'
+      - 'tools/qualify_visual_layout.py'
+      - 'tools/visual_layout_tests/**'
+      - 'native/vst3/ForgeInteractive/**'
       - 'tools/export_instant_bundle.py'
       - 'tools/package_instant_kit.py'
       - 'tools/generate_signal_reference.py'
@@ -23,6 +27,8 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.13'
+      - name: Test qualification scope and legacy fallback
+        run: python -m unittest discover -s tools/visual_layout_tests -p test_kit_scope.py -v
       - name: Resolve verified existing public cache
         id: pins
         shell: pwsh
@@ -57,7 +63,7 @@ jobs:
         run: |
           cmake -S native/vst3/ForgeGenerated -B instant-build -A x64 "-DSKELLNATIVE_STEINBERG_SDK=$PWD/.skell-build-deps/sdk" "-DSKELLFORGE_INSTANT_SOURCE=$PWD/references/forge" "-DSKELLFORGE_GENERATED_DIR=$PWD/ref-a" "-DFETCHCONTENT_FULLY_DISCONNECTED=ON"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          cmake --build instant-build --target SkellForgeInstantAdapter SkellForgeGeneratedBinaryTests --config Release --parallel 4
+          cmake --build instant-build --target SkellForgeInstantAdapter SkellForgeGeneratedBinaryTests SkellForgeLayoutParityTests SkellForgeAppearanceCodecTests --config Release --parallel 4
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Export and validate two plugins using unchanged native bytes
         shell: pwsh
@@ -74,6 +80,47 @@ jobs:
           $env:FORGE_EXPECTED_PLUGIN_NAME="Skell Forge EBC085BF15A2 Instant DEV"
           & $test.FullName "$PWD/instant-exports/Skell Forge EBC085BF15A2 Instant DEV.vst3" "$PWD/ref-a/presets" "$PWD/instant-screenshots/a"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Qualify real custom editor against the same independent DSP
+        shell: pwsh
+        run: |
+          $name = "Skell Forge EBC085BF15A2 Instant DEV"
+          $original = "$PWD/instant-exports/$name.vst3"
+          New-Item -ItemType Directory -Path instant-layout | Out-Null
+          $bundle = "$PWD/instant-layout/$name.vst3"
+          Copy-Item -LiteralPath $original -Destination $bundle -Recurse
+          $layout = "$bundle/Contents/Resources/visual.skellui"
+          python tools/qualify_visual_layout.py "$bundle/Contents/Resources/instant.skellgraph" $layout
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $validator = Get-ChildItem instant-build -Recurse -File -Filter validator.exe | Select-Object -First 1
+          & $validator.FullName $bundle
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $test = Get-ChildItem instant-build -Recurse -File -Filter SkellForgeGeneratedBinaryTests.exe | Select-Object -First 1
+          $env:FORGE_EXPECTED_PLUGIN_NAME=$name
+          $env:FORGE_CUSTOM_LAYOUT="1"
+          try {
+            & $test.FullName $bundle "$PWD/ref-a/presets" "$PWD/instant-screenshots/custom"
+            if ($LASTEXITCODE) { throw "Custom editor qualification failed" }
+          } finally {
+            Remove-Item Env:FORGE_CUSTOM_LAYOUT
+          }
+          $valid = [IO.File]::ReadAllBytes($layout)
+          $bad = [byte[]]$valid.Clone()
+          $bad[$bad.Length-1] = $bad[$bad.Length-1] -bxor 1
+          try {
+            [IO.File]::WriteAllBytes($layout,$bad)
+            $env:FORGE_REJECT_LAYOUT="1"
+            & $test.FullName $bundle "$PWD/ref-a/presets" "$PWD/instant-screenshots/reject"
+            if ($LASTEXITCODE) { throw "Corrupt layout rejection failed" }
+          } finally {
+            Remove-Item Env:FORGE_REJECT_LAYOUT
+            [IO.File]::WriteAllBytes($layout,$valid)
+          }
+          $adapter = Get-ChildItem instant-build/VST3/Release/SkellForgeInstantAdapter.vst3 -Recurse -File -Filter *.vst3 | Select-Object -First 1
+          if (-not $adapter) { throw "Missing tested adapter" }
+          $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $adapter.FullName).Hash.ToLowerInvariant()
+          $exported = Get-ChildItem "$bundle/Contents/x86_64-win" -File -Filter *.vst3 | Select-Object -First 1
+          if (-not $exported -or (Get-FileHash -Algorithm SHA256 -LiteralPath $exported.FullName).Hash.ToLowerInvariant() -ne $hash) { throw "Tested adapter differs" }
+          @{schema=1; native_commit=$env:GITHUB_SHA; adapter_sha256=$hash; graph_magic='SKFGPK01'; windows_custom_layout='passed'} | ConvertTo-Json -Compress | Set-Content -Encoding utf8 layout-qualification.json
       - name: Compare second export against separately compiled DSP
         shell: pwsh
         run: |
@@ -168,6 +215,38 @@ jobs:
           $validator = Get-ChildItem instant-build -Recurse -File -Filter validator.exe | Select-Object -First 1
           python tools/export_instant_bundle.py $dll.FullName instant-unified.skellgraph instant-exports $tool.FullName $validator.FullName
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Qualify signal and unified custom layout isolation
+        shell: pwsh
+        run: |
+          $parity = Get-ChildItem instant-build -Recurse -File -Filter SkellForgeLayoutParityTests.exe | Select-Object -First 1
+          $validator = Get-ChildItem instant-build -Recurse -File -Filter validator.exe | Select-Object -First 1
+          if (-not $parity -or -not $validator) { throw "Missing layout parity host" }
+          New-Item -ItemType Directory -Path instant-layout-extra | Out-Null
+          $evidence = Get-Content layout-qualification.json -Raw | ConvertFrom-Json
+          foreach ($name in @("Skell Forge 9514EA3B4128 Signal DEV","Skell Forge C483D54F6BC3 Signal DEV","Skell Forge 31A830B778AD Signal DEV","Skell Forge 63FE6CA7C980 Signal DEV","Skell Forge C198AA2508CC Unified DEV")) {
+            $original = "$PWD/instant-exports/$name.vst3"
+            $bundle = "$PWD/instant-layout-extra/$name.vst3"
+            Copy-Item -LiteralPath $original -Destination $bundle -Recurse
+            $binary=Get-ChildItem "$bundle/Contents/x86_64-win" -File -Filter *.vst3 | Select-Object -First 1
+            if (-not $binary -or (Get-FileHash -Algorithm SHA256 -LiteralPath $binary.FullName).Hash.ToLowerInvariant() -ne $evidence.adapter_sha256) { throw "Cross-graph tested adapter mismatch" }
+            python tools/qualify_visual_layout.py "$bundle/Contents/Resources/instant.skellgraph" "$bundle/Contents/Resources/visual.skellui"
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            & $validator.FullName $bundle
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            & $parity.FullName $original $bundle "$PWD/instant-screenshots/extra/$name"
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+          # Reuse the separately compiled spectral reference for independent
+          # mathematical parity and original parameter/state checks.
+          $test = Get-ChildItem instant-build -Recurse -File -Filter SkellForgeGeneratedBinaryTests.exe | Select-Object -First 1
+          $env:FORGE_EXPECTED_PLUGIN_NAME="Skell Forge 63FE6CA7C980 Signal DEV"
+          $env:FORGE_CUSTOM_LAYOUT="1"
+          try {
+            & $test.FullName "$PWD/instant-layout-extra/Skell Forge 63FE6CA7C980 Signal DEV.vst3" "$PWD/ref-spectral/presets" "$PWD/instant-screenshots/custom-spectral"
+            if ($LASTEXITCODE) { throw "Independent custom spectral reference failed" }
+          } finally {
+            Remove-Item Env:FORGE_CUSTOM_LAYOUT
+          }
       - name: Qualify SKSIG005 Grasp Pro with independent loaded reference
         shell: pwsh
         run: |
@@ -191,19 +270,76 @@ jobs:
           & $test.FullName "$PWD/instant-exports/$($product.registered_name).vst3" "$PWD/ref-grasp-pro/reference/presets" "$PWD/instant-screenshots/grasp_pro"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Remove-Item Env:FORGE_CATALOG_PHYSICAL, Env:FORGE_CATALOG_PRO
+      - name: Protect original Grasp Pro editor and certify expanded layout scope
+        shell: pwsh
+        run: |
+          $product=Get-Content ref-grasp-pro/product.json -Raw | ConvertFrom-Json
+          $name=$product.registered_name
+          $original="$PWD/instant-exports/$name.vst3"
+          New-Item -ItemType Directory -Path instant-layout-protected | Out-Null
+          $bundle="$PWD/instant-layout-protected/$name.vst3"
+          Copy-Item -LiteralPath $original -Destination $bundle -Recurse
+          $evidence=Get-Content layout-qualification.json -Raw | ConvertFrom-Json
+          $binary=Get-ChildItem "$bundle/Contents/x86_64-win" -File -Filter *.vst3 | Select-Object -First 1
+          if (-not $binary -or (Get-FileHash -Algorithm SHA256 -LiteralPath $binary.FullName).Hash.ToLowerInvariant() -ne $evidence.adapter_sha256 -or $evidence.native_commit -ne $env:GITHUB_SHA) { throw "Protected editor adapter evidence mismatch" }
+          python tools/qualify_visual_layout.py "$bundle/Contents/Resources/instant.skellgraph" "$bundle/Contents/Resources/visual.skellui"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $test=Get-ChildItem instant-build -Recurse -File -Filter SkellForgeGeneratedBinaryTests.exe | Select-Object -First 1
+          $env:FORGE_REJECT_LAYOUT="1"
+          try {
+            & $test.FullName $bundle "$PWD/ref-grasp-pro/reference/presets" "$PWD/instant-screenshots/protected"
+            if ($LASTEXITCODE) { throw "Grasp Pro custom resource was not rejected" }
+          } finally {
+            Remove-Item Env:FORGE_REJECT_LAYOUT
+          }
+          @{schema=2; native_commit=$env:GITHUB_SHA; adapter_sha256=$evidence.adapter_sha256; graph_magics=@('SKFGPK01','SKFGSG01','SKFGUP01'); signal_versions=@(2,3,4); windows_custom_layout='passed'; protected_meter_rejection='passed'} | ConvertTo-Json -Compress | Set-Content -Encoding utf8 layout-qualification.json
+      - uses: actions/checkout@v5
+        with:
+          repository: skellyruno/skellforge
+          ref: eec906f230e5668a4b7f8ce60efa819ec370ce53
+          path: references/studio
+          persist-credentials: false
+      - name: Cross-language appearance codec qualification
+        shell: pwsh
+        run: |
+          $env:PYTHONPATH="$PWD/references/studio"
+          python references/studio/tests/generate_appearance_fixtures.py "$PWD/appearance-fixtures"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $codec=Get-ChildItem instant-build -Recurse -File -Filter SkellForgeAppearanceCodecTests.exe | Select-Object -First 1
+          & $codec.FullName "$PWD/appearance-fixtures"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Remove-Item Env:PYTHONPATH
+      - name: Qualify styled generic editor and capture actual native material
+        shell: pwsh
+        run: |
+          $name = "Skell Forge EBC085BF15A2 Instant DEV"
+          $original="$PWD/instant-exports/$name.vst3"
+          New-Item -ItemType Directory -Path instant-appearance | Out-Null
+          $bundle="$PWD/instant-appearance/$name.vst3"
+          Copy-Item -LiteralPath $original -Destination $bundle -Recurse
+          python tools/qualify_visual_layout.py "$bundle/Contents/Resources/instant.skellgraph" "$bundle/Contents/Resources/visual.skellui" --appearance
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $validator=Get-ChildItem instant-build -Recurse -File -Filter validator.exe | Select-Object -First 1
+          & $validator.FullName $bundle
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $parity=Get-ChildItem instant-build -Recurse -File -Filter SkellForgeLayoutParityTests.exe | Select-Object -First 1
+          & $parity.FullName $original $bundle "$PWD/instant-screenshots/styled"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python tools/check_appearance_capture.py "$PWD/instant-screenshots/styled/layout-100percent-0.bmp"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Bundle validated native kit into self-contained Studio setup
         shell: pwsh
         run: |
-          python tools/package_instant_kit.py instant-build .skell-build-deps/sdk instant-kit $env:GITHUB_SHA --signal-ir-max 5 --unified
+          python tools/package_instant_kit.py instant-build .skell-build-deps/sdk instant-kit $env:GITHUB_SHA --signal-ir-max 5 --unified --visual-layout-evidence layout-qualification.json
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $kit=(Resolve-Path instant-kit).Path
-          Set-Location references/forge
+          Set-Location references/studio
           python tools/package_studio_windows.py --out "dist/SkellForge Studio" --instant-kit $kit
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v7
         with:
           name: SkellForge-Instant-Studio-Windows-x64-DEV
-          path: references/forge/dist/SkellForge-Studio-Windows-x64-DEV.zip
+          path: references/studio/dist/SkellForge-Studio-Windows-x64-DEV.zip
           if-no-files-found: error
       - uses: actions/upload-artifact@v7
         with:
@@ -213,7 +349,9 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: SkellForge-Instant-Real-Windows-UI
-          path: instant-screenshots/**/*.bmp
+          path: |
+            instant-screenshots/**/*.bmp
+            layout-qualification.json
           if-no-files-found: error
       - uses: actions/upload-artifact@v7
         if: failure()
