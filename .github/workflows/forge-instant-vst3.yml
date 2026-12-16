@@ -4,6 +4,9 @@ on:
     paths:
       - 'native/vst3/ForgeInstant/**'
       - 'tools/derive_instant_adapter.py'
+      - 'tools/derive_visual_editor.py'
+      - 'tools/qualify_visual_layout.py'
+      - 'native/vst3/ForgeInteractive/**'
       - 'tools/export_instant_bundle.py'
       - 'tools/package_instant_kit.py'
       - 'tools/generate_signal_reference.py'
@@ -74,6 +77,41 @@ jobs:
           $env:FORGE_EXPECTED_PLUGIN_NAME="Skell Forge EBC085BF15A2 Instant DEV"
           & $test.FullName "$PWD/instant-exports/Skell Forge EBC085BF15A2 Instant DEV.vst3" "$PWD/ref-a/presets" "$PWD/instant-screenshots/a"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Qualify real custom editor against the same independent DSP
+        shell: pwsh
+        run: |
+          $name = "Skell Forge EBC085BF15A2 Instant DEV"
+          $original = "$PWD/instant-exports/$name.vst3"
+          New-Item -ItemType Directory -Path instant-layout | Out-Null
+          $bundle = "$PWD/instant-layout/$name.vst3"
+          Copy-Item -LiteralPath $original -Destination $bundle -Recurse
+          $layout = "$bundle/Contents/Resources/visual.skellui"
+          python tools/qualify_visual_layout.py "$bundle/Contents/Resources/instant.skellgraph" $layout
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $validator = Get-ChildItem instant-build -Recurse -File -Filter validator.exe | Select-Object -First 1
+          & $validator.FullName $bundle
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $test = Get-ChildItem instant-build -Recurse -File -Filter SkellForgeGeneratedBinaryTests.exe | Select-Object -First 1
+          $env:FORGE_EXPECTED_PLUGIN_NAME=$name
+          $env:FORGE_CUSTOM_LAYOUT="1"
+          try {
+            & $test.FullName $bundle "$PWD/ref-a/presets" "$PWD/instant-screenshots/custom"
+            if ($LASTEXITCODE) { throw "Custom editor qualification failed" }
+          } finally {
+            Remove-Item Env:FORGE_CUSTOM_LAYOUT
+          }
+          $valid = [IO.File]::ReadAllBytes($layout)
+          $bad = [byte[]]$valid.Clone()
+          $bad[$bad.Length-1] = $bad[$bad.Length-1] -bxor 1
+          try {
+            [IO.File]::WriteAllBytes($layout,$bad)
+            $env:FORGE_REJECT_LAYOUT="1"
+            & $test.FullName $bundle "$PWD/ref-a/presets" "$PWD/instant-screenshots/reject"
+            if ($LASTEXITCODE) { throw "Corrupt layout rejection failed" }
+          } finally {
+            Remove-Item Env:FORGE_REJECT_LAYOUT
+            [IO.File]::WriteAllBytes($layout,$valid)
+          }
       - name: Compare second export against separately compiled DSP
         shell: pwsh
         run: |

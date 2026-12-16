@@ -31,6 +31,16 @@ if(SKELLNATIVE_BUILD_TESTS)
   endif()
   add_test(NAME SkellNativeVisualLayoutTests COMMAND SkellNativeVisualLayoutTests)
 
+  add_executable(SkellNativeAudioBufferTests tests/audio_buffer_contract_tests.cpp)
+  target_include_directories(SkellNativeAudioBufferTests PRIVATE vst3/ForgeInteractive)
+  target_compile_features(SkellNativeAudioBufferTests PRIVATE cxx_std_17)
+  if(MSVC)
+    target_compile_options(SkellNativeAudioBufferTests PRIVATE /W4 /WX)
+  else()
+    target_compile_options(SkellNativeAudioBufferTests PRIVATE -Wall -Wextra -Wpedantic -Werror)
+  endif()
+  add_test(NAME SkellNativeAudioBufferTests COMMAND SkellNativeAudioBufferTests)
+
   # Compile the same numerical tests with SIMD explicitly disabled.
   # This guards the scalar fallback for ARM/older x86 and provides a
   # compile-time reference to the portable finite-sanitization semantics.

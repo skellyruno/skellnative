@@ -1,4 +1,5 @@
 #include "InteractiveContract.h"
+#include "AudioBufferContract.h"
 #include "GeneratedControls.h"
 #include "GeneratedIdentity.h"
 #include "pluginterfaces/base/ibstream.h"
@@ -190,8 +191,8 @@ private:
         const T* source[2]{};
         for(unsigned c=0;c<2;++c) {
             source[c]=(silent&(std::uint64_t{1}<<c))?zeros.data():(in?in[c]:nullptr);
-            if(!source[c]||source[c]==out[1-c])return false;
         }
+        if(!forgehost::stereoBuffers(source,out,frames))return false;
         int ok=0;
         if constexpr(std::is_same_v<T,float>)ok=forge_automate32(graph_,source,out,2,frames,e,n);
         else ok=forge_automate64(graph_,source,out,2,frames,e,n);

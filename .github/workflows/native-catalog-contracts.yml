@@ -42,12 +42,25 @@ jobs:
           ref: aac30bb854c705dec8ef1d7adbc97fe868e760ff
           path: references/smile
           persist-credentials: false
+      - name: Require authorized private SkellCore access
+        shell: bash
+        env:
+          SKELLCORE_READ_TOKEN: ${{ secrets.SKELLCORE_READ_TOKEN }}
+        run: |
+          if [ -z "$SKELLCORE_READ_TOKEN" ]; then
+            echo "::error::SkellCore access blocked. Configure read-only SKELLCORE_READ_TOKEN for the pinned private dependency in trusted repository jobs."
+            exit 1
+          fi
       - uses: actions/checkout@v5
         with:
           repository: skellyruno/skellcore-vst-template
           ref: a0a553f9c5f9591674e663229892117cd504ce89
           path: references/core
+          token: ${{ secrets.SKELLCORE_READ_TOKEN }}
           persist-credentials: false
+      - name: Verify exact private dependency revision
+        shell: bash
+        run: test "$(git -C references/core rev-parse HEAD)" = "a0a553f9c5f9591674e663229892117cd504ce89"
       - uses: actions/checkout@v5
         with:
           repository: skellyruno/skellLang
