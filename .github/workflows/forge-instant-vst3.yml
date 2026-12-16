@@ -296,7 +296,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           repository: skellyruno/skellforge
-          ref: 08afb932bca10e0482ef5e8f3cdb597282e87b73
+          ref: 6aab18b8a8ca0bff433dfe2c8c0f3fe9520f78c4
           path: references/studio
           persist-credentials: false
       - name: Bundle validated native kit into self-contained Studio setup
