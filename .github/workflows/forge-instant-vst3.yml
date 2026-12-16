@@ -6,6 +6,7 @@ on:
       - 'tools/derive_instant_adapter.py'
       - 'tools/derive_visual_editor.py'
       - 'tools/qualify_visual_layout.py'
+      - 'tools/visual_layout_tests/**'
       - 'native/vst3/ForgeInteractive/**'
       - 'tools/export_instant_bundle.py'
       - 'tools/package_instant_kit.py'
@@ -26,6 +27,8 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.13'
+      - name: Test qualification scope and legacy fallback
+        run: python -m unittest discover -s tools/visual_layout_tests -p test_kit_scope.py -v
       - name: Resolve verified existing public cache
         id: pins
         shell: pwsh
@@ -112,6 +115,12 @@ jobs:
             Remove-Item Env:FORGE_REJECT_LAYOUT
             [IO.File]::WriteAllBytes($layout,$valid)
           }
+          $adapter = Get-ChildItem instant-build/VST3/Release/SkellForgeInstantAdapter.vst3 -Recurse -File -Filter *.vst3 | Select-Object -First 1
+          if (-not $adapter) { throw "Missing tested adapter" }
+          $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $adapter.FullName).Hash.ToLowerInvariant()
+          $exported = Get-ChildItem "$bundle/Contents/x86_64-win" -File -Filter *.vst3 | Select-Object -First 1
+          if (-not $exported -or (Get-FileHash -Algorithm SHA256 -LiteralPath $exported.FullName).Hash.ToLowerInvariant() -ne $hash) { throw "Tested adapter differs" }
+          @{schema=1; native_commit=$env:GITHUB_SHA; adapter_sha256=$hash; graph_magic='SKFGPK01'; windows_custom_layout='passed'} | ConvertTo-Json -Compress | Set-Content -Encoding utf8 layout-qualification.json
       - name: Compare second export against separately compiled DSP
         shell: pwsh
         run: |
@@ -229,19 +238,25 @@ jobs:
           & $test.FullName "$PWD/instant-exports/$($product.registered_name).vst3" "$PWD/ref-grasp-pro/reference/presets" "$PWD/instant-screenshots/grasp_pro"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Remove-Item Env:FORGE_CATALOG_PHYSICAL, Env:FORGE_CATALOG_PRO
+      - uses: actions/checkout@v5
+        with:
+          repository: skellyruno/skellforge
+          ref: 2000b2800ab106675adf2a3d1816f99e4be8b1b9
+          path: references/studio
+          persist-credentials: false
       - name: Bundle validated native kit into self-contained Studio setup
         shell: pwsh
         run: |
-          python tools/package_instant_kit.py instant-build .skell-build-deps/sdk instant-kit $env:GITHUB_SHA --signal-ir-max 5 --unified
+          python tools/package_instant_kit.py instant-build .skell-build-deps/sdk instant-kit $env:GITHUB_SHA --signal-ir-max 5 --unified --visual-layout-evidence layout-qualification.json
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $kit=(Resolve-Path instant-kit).Path
-          Set-Location references/forge
+          Set-Location references/studio
           python tools/package_studio_windows.py --out "dist/SkellForge Studio" --instant-kit $kit
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v7
         with:
           name: SkellForge-Instant-Studio-Windows-x64-DEV
-          path: references/forge/dist/SkellForge-Studio-Windows-x64-DEV.zip
+          path: references/studio/dist/SkellForge-Studio-Windows-x64-DEV.zip
           if-no-files-found: error
       - uses: actions/upload-artifact@v7
         with:
@@ -251,7 +266,9 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: SkellForge-Instant-Real-Windows-UI
-          path: instant-screenshots/**/*.bmp
+          path: |
+            instant-screenshots/**/*.bmp
+            layout-qualification.json
           if-no-files-found: error
       - uses: actions/upload-artifact@v7
         if: failure()

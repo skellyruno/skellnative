@@ -29,7 +29,8 @@ def transform(c):
             IntersectClipRect(dc,x,y,x+a,y+b);
             const int fs=std::max(7,std::min(14,b/7));
             if(item.kind==forge_visual::Kind::label){
-                labels_.draw(dc,caption,fs,FW_NORMAL,x+2,y,a-4,b,white);
+                const int labelSize=std::max(10,std::min(18,b/2));
+                labels_.draw(dc,caption,labelSize,FW_SEMIBOLD,x+2,y,a-4,b,white);
                 RestoreDC(dc,saved);continue;
             }
             const auto slot=forge_visual::parameterIndex(ids.data(),controlCount,item.param);
