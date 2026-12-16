@@ -171,6 +171,12 @@ bool load(){
         forgeFingerprint.data(),blob.data()+16,ids.data(),controlCount,forgeVisual);
     if(visualStatus==forge_visual::ResourceStatus::invalid)return false;
     if(visualStatus==forge_visual::ResourceStatus::loaded){
+        // The custom layout ABI cannot represent the protected Grasp Pro
+        // meter. Only qualified direct Signal versions may replace an editor.
+        if(signal&&(forgeCatalogStyle==6||blobSize<188||
+           (std::memcmp(blob.data()+176,"SKSIG002",8)!=0&&
+            std::memcmp(blob.data()+176,"SKSIG003",8)!=0&&
+            std::memcmp(blob.data()+176,"SKSIG004",8)!=0)))return false;
         forge_layout::W=forgeVisual.width;forge_layout::H=forgeVisual.height;
     }
     return true;

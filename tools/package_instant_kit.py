@@ -9,8 +9,14 @@ def layout_scope(evidence,rev,adapter_hash):
     data=json.loads(evidence.read_text(encoding='utf-8-sig'))
     expected={'schema':1,'native_commit':rev,'adapter_sha256':adapter_hash,
               'graph_magic':'SKFGPK01','windows_custom_layout':'passed'}
-    if data!=expected:raise ValueError('Layout qualification evidence does not match adapter and revision')
-    return {'visual_layout_abi':'SKFGUI01','visual_layout_graphs':['SKFGPK01']}
+    if data==expected:return {'visual_layout_abi':'SKFGUI01','visual_layout_graphs':['SKFGPK01']}
+    expanded={'schema':2,'native_commit':rev,'adapter_sha256':adapter_hash,
+              'graph_magics':['SKFGPK01','SKFGSG01','SKFGUP01'],
+              'signal_versions':[2,3,4],'windows_custom_layout':'passed','protected_meter_rejection':'passed'}
+    if data!=expanded or type(data.get('schema')) is not int or any(type(v) is not int for v in data['signal_versions']):
+        raise ValueError('Layout qualification evidence does not match adapter, revision or scope')
+    return {'visual_layout_abi':'SKFGUI01','visual_layout_graphs':expanded['graph_magics'],
+            'visual_layout_signal_versions':expanded['signal_versions']}
 
 def main(build,sdk,out,rev,*,signal_ir_max=4,unified=False,visual_layout_evidence=None):
     if signal_ir_max not in (4,5):raise ValueError('Unsupported qualified instruction maximum')
@@ -24,7 +30,9 @@ def main(build,sdk,out,rev,*,signal_ir_max=4,unified=False,visual_layout_evidenc
            'LICENSE-Steinberg.txt':sdk/'LICENSE.txt'}
     for name,path in files.items():shutil.copy2(path,out/name)
     m={'schema':1,'abi':'SKFGPK01+SKFGSG01'+('+SKFGUP01' if unified else ''),'signal_ir_max':signal_ir_max,'native_commit':rev,'files':{name:hashlib.sha256((out/name).read_bytes()).hexdigest() for name in files}}
-    m.update(layout_scope(visual_layout_evidence,rev,m['files']['adapter.vst3']))
+    scope=layout_scope(visual_layout_evidence,rev,m['files']['adapter.vst3'])
+    if 'SKFGUP01' in scope.get('visual_layout_graphs',[]) and not unified:raise ValueError('Expanded layout scope requires unified kit')
+    m.update(scope)
     (out/'native-kit.json').write_text(json.dumps(m,indent=2)+'\n',encoding='utf-8')
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)

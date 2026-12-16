@@ -222,10 +222,13 @@ jobs:
           $validator = Get-ChildItem instant-build -Recurse -File -Filter validator.exe | Select-Object -First 1
           if (-not $parity -or -not $validator) { throw "Missing layout parity host" }
           New-Item -ItemType Directory -Path instant-layout-extra | Out-Null
-          foreach ($name in @("Skell Forge 63FE6CA7C980 Signal DEV","Skell Forge C198AA2508CC Unified DEV")) {
+          $evidence = Get-Content layout-qualification.json -Raw | ConvertFrom-Json
+          foreach ($name in @("Skell Forge 9514EA3B4128 Signal DEV","Skell Forge C483D54F6BC3 Signal DEV","Skell Forge 31A830B778AD Signal DEV","Skell Forge 63FE6CA7C980 Signal DEV","Skell Forge C198AA2508CC Unified DEV")) {
             $original = "$PWD/instant-exports/$name.vst3"
             $bundle = "$PWD/instant-layout-extra/$name.vst3"
             Copy-Item -LiteralPath $original -Destination $bundle -Recurse
+            $binary=Get-ChildItem "$bundle/Contents/x86_64-win" -File -Filter *.vst3 | Select-Object -First 1
+            if (-not $binary -or (Get-FileHash -Algorithm SHA256 -LiteralPath $binary.FullName).Hash.ToLowerInvariant() -ne $evidence.adapter_sha256) { throw "Cross-graph tested adapter mismatch" }
             python tools/qualify_visual_layout.py "$bundle/Contents/Resources/instant.skellgraph" "$bundle/Contents/Resources/visual.skellui"
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
             & $validator.FullName $bundle
@@ -267,10 +270,33 @@ jobs:
           & $test.FullName "$PWD/instant-exports/$($product.registered_name).vst3" "$PWD/ref-grasp-pro/reference/presets" "$PWD/instant-screenshots/grasp_pro"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Remove-Item Env:FORGE_CATALOG_PHYSICAL, Env:FORGE_CATALOG_PRO
+      - name: Protect original Grasp Pro editor and certify expanded layout scope
+        shell: pwsh
+        run: |
+          $product=Get-Content ref-grasp-pro/product.json -Raw | ConvertFrom-Json
+          $name=$product.registered_name
+          $original="$PWD/instant-exports/$name.vst3"
+          New-Item -ItemType Directory -Path instant-layout-protected | Out-Null
+          $bundle="$PWD/instant-layout-protected/$name.vst3"
+          Copy-Item -LiteralPath $original -Destination $bundle -Recurse
+          $evidence=Get-Content layout-qualification.json -Raw | ConvertFrom-Json
+          $binary=Get-ChildItem "$bundle/Contents/x86_64-win" -File -Filter *.vst3 | Select-Object -First 1
+          if (-not $binary -or (Get-FileHash -Algorithm SHA256 -LiteralPath $binary.FullName).Hash.ToLowerInvariant() -ne $evidence.adapter_sha256 -or $evidence.native_commit -ne $env:GITHUB_SHA) { throw "Protected editor adapter evidence mismatch" }
+          python tools/qualify_visual_layout.py "$bundle/Contents/Resources/instant.skellgraph" "$bundle/Contents/Resources/visual.skellui"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $test=Get-ChildItem instant-build -Recurse -File -Filter SkellForgeGeneratedBinaryTests.exe | Select-Object -First 1
+          $env:FORGE_REJECT_LAYOUT="1"
+          try {
+            & $test.FullName $bundle "$PWD/ref-grasp-pro/reference/presets" "$PWD/instant-screenshots/protected"
+            if ($LASTEXITCODE) { throw "Grasp Pro custom resource was not rejected" }
+          } finally {
+            Remove-Item Env:FORGE_REJECT_LAYOUT
+          }
+          @{schema=2; native_commit=$env:GITHUB_SHA; adapter_sha256=$evidence.adapter_sha256; graph_magics=@('SKFGPK01','SKFGSG01','SKFGUP01'); signal_versions=@(2,3,4); windows_custom_layout='passed'; protected_meter_rejection='passed'} | ConvertTo-Json -Compress | Set-Content -Encoding utf8 layout-qualification.json
       - uses: actions/checkout@v5
         with:
           repository: skellyruno/skellforge
-          ref: 2000b2800ab106675adf2a3d1816f99e4be8b1b9
+          ref: 08afb932bca10e0482ef5e8f3cdb597282e87b73
           path: references/studio
           persist-credentials: false
       - name: Bundle validated native kit into self-contained Studio setup
