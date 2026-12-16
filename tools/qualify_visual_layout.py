@@ -47,7 +47,8 @@ def fixture(pack,styled=False):
     for i,param in enumerate(ids):
         slot=len(ids)-1-i
         record(1+i%2,param,32+176*(slot%4),64+160*(slot//4),144,128,f'Parameter {i+1}')
-    if styled:result.extend(bytes.fromhex('e7e3d6685126222b26b7bcb0')+bytes((1,1,0,0)))\n    result.extend(struct.pack('<I',zlib.crc32(result)))
+    if styled:result.extend(bytes.fromhex('e7e3d6685126222b26b7bcb0')+bytes((1,1,0,0)))
+    result.extend(struct.pack('<I',zlib.crc32(result)))
     return bytes(result)
 
 
