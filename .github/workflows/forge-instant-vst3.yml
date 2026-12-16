@@ -63,7 +63,7 @@ jobs:
         run: |
           cmake -S native/vst3/ForgeGenerated -B instant-build -A x64 "-DSKELLNATIVE_STEINBERG_SDK=$PWD/.skell-build-deps/sdk" "-DSKELLFORGE_INSTANT_SOURCE=$PWD/references/forge" "-DSKELLFORGE_GENERATED_DIR=$PWD/ref-a" "-DFETCHCONTENT_FULLY_DISCONNECTED=ON"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          cmake --build instant-build --target SkellForgeInstantAdapter SkellForgeGeneratedBinaryTests SkellForgeLayoutParityTests --config Release --parallel 4
+          cmake --build instant-build --target SkellForgeInstantAdapter SkellForgeGeneratedBinaryTests SkellForgeLayoutParityTests SkellForgeAppearanceCodecTests --config Release --parallel 4
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Export and validate two plugins using unchanged native bytes
         shell: pwsh
@@ -296,9 +296,37 @@ jobs:
       - uses: actions/checkout@v5
         with:
           repository: skellyruno/skellforge
-          ref: 6aab18b8a8ca0bff433dfe2c8c0f3fe9520f78c4
+          ref: eec906f230e5668a4b7f8ce60efa819ec370ce53
           path: references/studio
           persist-credentials: false
+      - name: Cross-language appearance codec qualification
+        shell: pwsh
+        run: |
+          $env:PYTHONPATH="$PWD/references/studio"
+          python references/studio/tests/generate_appearance_fixtures.py "$PWD/appearance-fixtures"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $codec=Get-ChildItem instant-build -Recurse -File -Filter SkellForgeAppearanceCodecTests.exe | Select-Object -First 1
+          & $codec.FullName "$PWD/appearance-fixtures"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Remove-Item Env:PYTHONPATH
+      - name: Qualify styled generic editor and capture actual native material
+        shell: pwsh
+        run: |
+          $name = "Skell Forge EBC085BF15A2 Instant DEV"
+          $original="$PWD/instant-exports/$name.vst3"
+          New-Item -ItemType Directory -Path instant-appearance | Out-Null
+          $bundle="$PWD/instant-appearance/$name.vst3"
+          Copy-Item -LiteralPath $original -Destination $bundle -Recurse
+          python tools/qualify_visual_layout.py "$bundle/Contents/Resources/instant.skellgraph" "$bundle/Contents/Resources/visual.skellui" --appearance
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $validator=Get-ChildItem instant-build -Recurse -File -Filter validator.exe | Select-Object -First 1
+          & $validator.FullName $bundle
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $parity=Get-ChildItem instant-build -Recurse -File -Filter SkellForgeLayoutParityTests.exe | Select-Object -First 1
+          & $parity.FullName $original $bundle "$PWD/instant-screenshots/styled"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python tools/check_appearance_capture.py "$PWD/instant-screenshots/styled/layout-100percent-0.bmp"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Bundle validated native kit into self-contained Studio setup
         shell: pwsh
         run: |

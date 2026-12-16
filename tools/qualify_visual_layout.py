@@ -37,9 +37,9 @@ def ids_from_pack(pack):
     return ids
 
 
-def fixture(pack):
+def fixture(pack,styled=False):
     ids=ids_from_pack(pack);height=max(440,120+160*((len(ids)+3)//4))
-    result=bytearray(struct.pack('<8sHHHH32s16s',b'SKFGUI01',760,height,len(ids)+1,0,pack[64:96],pack[16:32]))
+    result=bytearray(struct.pack('<8sHHHH32s16s',b'SKFGUI02' if styled else b'SKFGUI01',760,height,len(ids)+1,0,pack[64:96],pack[16:32]))
     def record(kind,param,x,y,w,h,caption):
         text=caption.encode('utf-16-le')
         result.extend(struct.pack('<BBHIHHHH192s',kind,0,len(text)//2,param,x,y,w,h,text))
@@ -47,12 +47,12 @@ def fixture(pack):
     for i,param in enumerate(ids):
         slot=len(ids)-1-i
         record(1+i%2,param,32+176*(slot%4),64+160*(slot//4),144,128,f'Parameter {i+1}')
-    result.extend(struct.pack('<I',zlib.crc32(result)))
+    if styled:result.extend(bytes.fromhex('e7e3d6685126222b26b7bcb0')+bytes((1,1,0,0)))\n    result.extend(struct.pack('<I',zlib.crc32(result)))
     return bytes(result)
 
 
 if __name__=='__main__':
     with Path(sys.argv[1]).open('rb') as stream:
-        data=fixture(stream.read(MAX_PACK+1))
+        data=fixture(stream.read(MAX_PACK+1),len(sys.argv)==4 and sys.argv[3]=='--appearance')
     with Path(sys.argv[2]).open('xb') as stream:
         stream.write(data)
